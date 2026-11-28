@@ -11,6 +11,7 @@ import { widgetNotesHtmlComments } from "../project/widgetNotes";
 import { ensureRichTextRuns } from "../project/richText";
 import { getScreenBreakpoints, resolveWidgetsForBreakpoint } from "../project/responsive";
 import { DEVICE_PRESETS, findDevicePreset } from "../devices/catalog";
+import { captureStageInSandbox } from "./sandboxedCapture";
 
 export const MAX_LOCAL_HTML_EXPORT_BYTES = 100 * 1024 * 1024;
 const MAX_IMAGE_ASSET_BYTES = 25 * 1024 * 1024;
@@ -288,7 +289,6 @@ export async function generateDeviceImageArchive(
     }
   }
   const { default: JSZipClass } = await import("jszip");
-  const { toPng } = await import("html-to-image");
   const zip = new JSZipClass();
   zip.file("FONT-LICENSE.txt", INTER_FONT_LICENSE);
   const variants: Array<{ preset: typeof DEVICE_PRESETS[number]; screen: Project["screens"][number] }> = [];
@@ -311,40 +311,25 @@ export async function generateDeviceImageArchive(
   for (const { preset, screen } of variants) {
     const variant = structuredClone(prepared);
     variant.startScreenId = screen.id;
-    const iframe = document.createElement("iframe");
-    iframe.title = `${preset.name} image export renderer`;
-    iframe.style.position = "fixed";
-    iframe.style.left = "-10000px";
-    iframe.style.top = "0";
-    iframe.style.width = `${preset.viewport.width + 80}px`;
-    iframe.style.height = `${preset.viewport.height + 100}px`;
-    document.body.append(iframe);
-    try {
-      await new Promise<void>((resolve, reject) => {
-        iframe.onload = () => resolve();
-        iframe.onerror = () => reject(new Error(`Could not render the ${preset.name} image export.`));
-        iframe.srcdoc = generatePublishedPreviewHtml(variant).replace(
-          "</style>",
-          `${responsiveLayoutStyles(variant)}</style>`,
-        );
-      });
-      const frameDocument = iframe.contentDocument;
-      if (!frameDocument) throw new Error(`Could not access the ${preset.name} image renderer.`);
-      await Promise.all(Array.from(frameDocument.images, (image) => image.decode().catch(() => undefined)));
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const stage = frameDocument.querySelector<HTMLElement>("#stage");
-      if (!stage) throw new Error(`The ${preset.name} image renderer did not create a preview stage.`);
-      for (const pixelRatio of [1, 2, 3]) {
-        const dataUrl = await toPng(stage, { pixelRatio, cacheBust: true });
-        const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-        zip.file(
-          `images/${preset.category === "phone" ? "mobile" : preset.category}-${pixelRatio}x.png`,
-          Uint8Array.from(binary, (character) => character.charCodeAt(0)),
-        );
-      }
-    } finally {
-      iframe.remove();
-    }
+    const pixelRatios = [1, 2, 3];
+    const pictures = await captureStageInSandbox({
+      html: generatePublishedPreviewHtml(variant).replace(
+        "</style>",
+        `${responsiveLayoutStyles(variant)}</style>`,
+      ),
+      width: preset.viewport.width + 80,
+      height: preset.viewport.height + 100,
+      title: `${preset.name} image export renderer`,
+      pixelRatios,
+    });
+    pixelRatios.forEach((pixelRatio, index) => {
+      const dataUrl = pictures[index];
+      const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+      zip.file(
+        `images/${preset.category === "phone" ? "mobile" : preset.category}-${pixelRatio}x.png`,
+        Uint8Array.from(binary, (character) => character.charCodeAt(0)),
+      );
+    });
   }
 
   const output = await zip.generateAsync({
