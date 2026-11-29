@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { createEmptyProject } from "../project/schema";
 import type { Project, Widget } from "../project/schema";
 import { afterEach } from "vitest";
-import { embedRemoteImages, fetchImageAsDataUrl, findRemoteMedia, isRemoteUrl, MAX_EMBEDDED_IMAGE_BYTES } from "./remoteMedia";
+import {
+  canLoadInSharedPreview,
+  embedRemoteImages,
+  fetchImageAsDataUrl,
+  findRemoteMedia,
+  isRemoteUrl,
+  MAX_EMBEDDED_IMAGE_BYTES,
+} from "./remoteMedia";
 
 const base = { x: 0, y: 0, width: 100, height: 80, rotation: 0, opacity: 1, visible: true, locked: false, zIndex: 0, style: {} };
 const widget = (type: string, props: Record<string, unknown>): Widget =>
@@ -18,6 +25,16 @@ function projectWith(...widgets: Widget[]): Project {
 const DATA = "data:image/png;base64,AAAA";
 
 describe("web pictures and videos in a shared preview | B23", () => {
+  it("knows which addresses a shared preview can load", () => {
+    expect(canLoadInSharedPreview("https://example.com/a.png")).toBe(true);
+    expect(canLoadInSharedPreview("  HTTPS://example.com/a.png ")).toBe(true);
+    expect(canLoadInSharedPreview("//cdn.example.com/a.png")).toBe(true);
+    expect(canLoadInSharedPreview("http://example.com/a.png")).toBe(false);
+    expect(canLoadInSharedPreview("ftp://example.com/a.png")).toBe(false);
+    expect(canLoadInSharedPreview("assets/a.png")).toBe(false);
+  });
+
+
   it("recognises web addresses, including protocol-relative ones, but not embedded or local sources", () => {
     expect(isRemoteUrl("https://example.com/a.png")).toBe(true);
     expect(isRemoteUrl("http://example.com/a.png")).toBe(true);
@@ -84,11 +101,11 @@ describe("web pictures and videos in a shared preview | B23", () => {
     expect(result.project).not.toBe(project);
   });
 
-  it("keeps what cannot be fetched, and always keeps videos, in the list of missing media", async () => {
+  it("does not list https pictures or videos: a shared preview loads those from their own address", async () => {
     const project = projectWith(
       widget("image", { src: "https://blocked.example/a.png", alt: "Hero" }),
       widget("image", { src: "https://open.example/b.png", alt: "Banner" }),
-      widget("video", { src: "https://video.example/v.mp4" }),
+      widget("video", { src: "https://video.example/v.mp4", poster: "https://video.example/poster.png" }),
     );
     const fetchImage = vi.fn(async (url: string) => (url.includes("open") ? DATA : null));
 
@@ -96,11 +113,26 @@ describe("web pictures and videos in a shared preview | B23", () => {
 
     expect(result.embedded).toBe(1);
     expect(fetchImage).not.toHaveBeenCalledWith("https://video.example/v.mp4");
+    expect(result.remaining).toEqual([]);
+    expect(result.project.screens[0].widgets[1].props.src).toBe(DATA);
+    // What could not be embedded keeps its address, so it still loads from there.
+    expect(result.project.screens[0].widgets[0].props.src).toBe("https://blocked.example/a.png");
+    expect(result.project.screens[0].widgets[2].props.src).toBe("https://video.example/v.mp4");
+  });
+
+  it("lists http:// pictures and videos, which a shared preview cannot load at all", async () => {
+    const project = projectWith(
+      widget("image", { src: "http://old.example/a.png", alt: "Hero" }),
+      widget("video", { src: "http://old.example/v.mp4" }),
+      widget("video", { src: "https://ok.example/v.mp4" }),
+    );
+
+    const result = await embedRemoteImages(project, async () => null);
+
     expect(result.remaining.map((item) => [item.widgetName, item.kind])).toEqual([
       ["Hero", "image"],
       ["video", "video"],
     ]);
-    expect(result.project.screens[0].widgets[1].props.src).toBe(DATA);
   });
 
   describe("downloading a picture", () => {

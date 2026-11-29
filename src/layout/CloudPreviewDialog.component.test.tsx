@@ -36,16 +36,28 @@ describe("CloudPreviewDialog with pictures from the web (B23)", () => {
     expect(screen.queryByText(/will show as missing/)).toBeNull();
   });
 
-  it("names the pictures and videos a shared preview cannot show", async () => {
+  it("names the pictures and videos with an http:// address, which a shared preview cannot show", async () => {
+    openWith(
+      widget("image", { src: "http://old.example/hero.png", alt: "Hero" }),
+      widget("video", { src: "http://old.example/clip.mp4" }),
+    );
+    renderWithProviders(<MeteredActionProvider><CloudPreviewDialog onClose={() => {}} /></MeteredActionProvider>);
+
+    expect(await screen.findByText(/2 pictures or videos use an http:\/\/ address, which a shared preview cannot load/)).toBeInTheDocument();
+    expect(screen.getByText("Hero on Home (image)")).toBeInTheDocument();
+    expect(screen.getByText("video on Home (video)")).toBeInTheDocument();
+    expect(screen.getByText(/Use the https:\/\/ version of the address/)).toBeInTheDocument();
+  });
+
+  it("has no warning for https pictures and videos, which a shared preview can load", async () => {
     openWith(
       widget("image", { src: "https://blocked.example/hero.png", alt: "Hero" }),
       widget("video", { src: "https://video.example/clip.mp4" }),
     );
     renderWithProviders(<MeteredActionProvider><CloudPreviewDialog onClose={() => {}} /></MeteredActionProvider>);
 
-    expect(await screen.findByText(/2 pictures or videos use a web address that a shared preview cannot load/)).toBeInTheDocument();
-    expect(screen.getByText("Hero on Home (image)")).toBeInTheDocument();
-    expect(screen.getByText("video on Home (video)")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Publish \(2 credits\)/ })).toBeInTheDocument();
+    expect(screen.queryByText(/will show as missing/)).toBeNull();
   });
 
   it("shows no notice when the project has no web pictures", async () => {

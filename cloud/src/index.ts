@@ -170,9 +170,13 @@ app.get("/p/:id", async (context) => {
   context.header("Referrer-Policy", "no-referrer");
   context.header("X-Content-Type-Options", "nosniff");
   context.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  // B23: pictures and videos on an https:// address may load. Everything else stays shut: no network
+  // requests from scripts (connect-src 'none'), no frames, forms or plug-ins, and the page is sandboxed
+  // with no same-origin access. Viewers' browsers do contact the sites the author chose for media, and
+  // Referrer-Policy: no-referrer keeps the link itself from being sent along.
   context.header(
     "Content-Security-Policy",
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; media-src data: blob: https:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts",
   );
 
   try {

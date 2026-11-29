@@ -260,6 +260,16 @@ describe("metered cloud preview publishing", () => {
     expect(published.status).toBe(200);
     expect(published.headers.get("Content-Security-Policy")).toContain("sandbox allow-scripts");
     expect(published.headers.get("Content-Security-Policy")).toContain("connect-src 'none'");
+    // B23: pictures and videos may come from https:// addresses, and nothing else is opened up.
+    const policy = published.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain("img-src data: blob: https:;");
+    expect(policy).toContain("media-src data: blob: https:;");
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-src 'none'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).not.toMatch(/(?:img|media|connect|script|style|frame)-src[^;]*http:/);
+    expect(policy).not.toMatch(/connect-src[^;]*https:/);
     expect(document).toContain('sandbox="allow-scripts"');
     expect(document).not.toContain("allow-same-origin");
     expect(database.previews.get(body.result.id)?.view_count).toBe(1);
