@@ -360,6 +360,28 @@ describe("standalone published preview bundle", () => {
     dom.window.close();
   });
 
+  it("draws https pictures and videos, but not http:// pictures (B23)", () => {
+    const project = createEmptyProject("Web media");
+    const base = { rotation: 0, opacity: 1, visible: true, locked: false, zIndex: 0, style: {}, width: 160, height: 90 };
+    project.screens[0].widgets.push(
+      { ...base, id: crypto.randomUUID(), type: "image", x: 0, y: 0, props: { src: "https://cdn.example/a.png", alt: "Secure" } } as Widget,
+      { ...base, id: crypto.randomUUID(), type: "image", x: 0, y: 100, props: { src: "//cdn.example/b.png", alt: "Relative" } } as Widget,
+      { ...base, id: crypto.randomUUID(), type: "image", x: 0, y: 200, props: { src: "http://old.example/c.png", alt: "Insecure" } } as Widget,
+      { ...base, id: crypto.randomUUID(), type: "video", x: 0, y: 300, props: { src: "https://cdn.example/v.mp4", poster: "https://cdn.example/p.png" } } as Widget,
+    );
+
+    const dom = new JSDOM(generatePublishedPreviewHtml(project), { runScripts: "dangerously", pretendToBeVisual: true });
+    const document = dom.window.document;
+    const pictures = [...document.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+    expect(pictures).toContain("https://cdn.example/a.png");
+    expect(pictures).toContain("//cdn.example/b.png");
+    expect(pictures).not.toContain("http://old.example/c.png");
+    const video = document.querySelector("video");
+    expect(video?.getAttribute("src")).toBe("https://cdn.example/v.mp4");
+    expect(video?.getAttribute("poster")).toBe("https://cdn.example/p.png");
+    dom.window.close();
+  });
+
   it("shows no loop notice when screens do not loop (B39)", () => {
     const dom = new JSDOM(generatePublishedPreviewHtml(createEmptyProject("No loop")), { runScripts: "dangerously", pretendToBeVisual: true });
     expect(dom.window.document.getElementById("loop-notice")).toBeNull();

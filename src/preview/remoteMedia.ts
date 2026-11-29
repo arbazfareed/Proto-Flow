@@ -1,10 +1,11 @@
 import type { Project, Widget } from "../project/schema";
 
 /**
- * Pictures and videos that point at a web address (B23). A shared cloud preview may only load files that are
- * inside the page itself (data: and blob:), so a web address would show as a missing picture. When a preview
- * is published the pictures are fetched and embedded where the other site allows it; whatever cannot be
- * embedded is listed so the person is told before they share.
+ * Pictures and videos that point at a web address (B23). A shared cloud preview loads pictures and videos
+ * from inside the page (data: and blob:) and from https:// addresses. When a preview is published the
+ * pictures are also fetched and embedded where the other site allows it, so they keep working if the
+ * other site changes. An http:// address cannot load in a shared preview at all, so those are listed
+ * before the person shares.
  */
 export type RemoteMediaKind = "image" | "card image" | "video" | "video poster";
 
@@ -20,6 +21,11 @@ export const MAX_EMBEDDED_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export function isRemoteUrl(value: unknown): value is string {
   return typeof value === "string" && /^(?:https?:)?\/\//i.test(value.trim());
+}
+
+/** True when a shared preview can load this address: https://, or // (which the https page resolves to https). */
+export function canLoadInSharedPreview(url: string): boolean {
+  return /^(?:https:)?\/\//i.test(url.trim());
 }
 
 /** The picture and video sources of a widget that the published page reads. */
@@ -86,7 +92,7 @@ export async function fetchImageAsDataUrl(url: string): Promise<string | null> {
 export interface PreparedPreview {
   /** The project to publish: the same object when nothing needed embedding. */
   project: Project;
-  /** Pictures and videos that are still web addresses and will not show in the shared preview. */
+  /** Pictures and videos whose address a shared preview cannot load (http://). */
   remaining: RemoteMediaRef[];
   /** How many picture sources were embedded. */
   embedded: number;
@@ -127,5 +133,7 @@ export async function embedRemoteImages(
     }
   }
   await Promise.all(jobs);
-  return { project: prepared, remaining: findRemoteMedia(prepared), embedded };
+  // Only what still cannot show: an https:// picture or video loads from its own address.
+  const remaining = findRemoteMedia(prepared).filter((media) => !canLoadInSharedPreview(media.url));
+  return { project: prepared, remaining, embedded };
 }

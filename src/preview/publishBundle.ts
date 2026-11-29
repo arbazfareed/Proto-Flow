@@ -598,7 +598,8 @@ function renderWidget(widget, activeScreen, item, localVariables = {}) {
     element.append(input, document.createTextNode(shownText));
   } else if (widget.type === "image") {
     const src = text(typeof widget.props.src === "string" ? widget.props.src : "", activeScreen.id, item, widget);
-    if (src.startsWith("data:image/") || src.startsWith("assets/")) {
+    // https pictures are drawn too (B23). http: is left out: a shared preview cannot load it.
+    if (src.startsWith("data:image/") || src.startsWith("assets/") || src.startsWith("https://") || src.startsWith("//")) {
       const image = document.createElement("img");
       image.src = src;
       if (typeof widget.props.srcset === "string") {

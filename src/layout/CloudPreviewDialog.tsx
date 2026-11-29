@@ -198,8 +198,8 @@ export function CloudPreviewDialog({ onClose }: { onClose: () => void }) {
             {prepared && prepared.remaining.length > 0 && (
               <div className="cloud-preview-message" role="alert">
                 <p>
-                  {prepared.remaining.length === 1 ? "1 picture or video uses" : `${prepared.remaining.length} pictures or videos use`} a web address that
-                  a shared preview cannot load, so {prepared.remaining.length === 1 ? "it" : "they"} will show as missing:
+                  {prepared.remaining.length === 1 ? "1 picture or video uses" : `${prepared.remaining.length} pictures or videos use`} an http:// address,
+                  which a shared preview cannot load, so {prepared.remaining.length === 1 ? "it" : "they"} will show as missing:
                 </p>
                 <ul>
                   {prepared.remaining.slice(0, 5).map((item) => (
@@ -209,7 +209,7 @@ export function CloudPreviewDialog({ onClose }: { onClose: () => void }) {
                   ))}
                   {prepared.remaining.length > 5 && <li>and {prepared.remaining.length - 5} more</li>}
                 </ul>
-                <p>Add the picture to the project as an image file before sharing. Videos must be removed or replaced.</p>
+                <p>Use the https:// version of the address, or add the picture to the project as an image file, before sharing.</p>
               </div>
             )}
             {!token && <p role="alert">Sync your wallet before publishing.</p>}
