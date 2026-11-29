@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { createDefaultBreakpoints } from "../project/responsive";
 import { createEmptyProject, type Widget } from "../project/schema";
+import * as sandboxedCapture from "./sandboxedCapture";
 import {
   generateDeviceImageArchive,
   generateLocalHtmlArchive,
@@ -290,38 +291,11 @@ describe("local HTML bundle export", () => {
 
   it("renders 1×, 2×, and 3× desktop, tablet, and mobile image screenshots in a ZIP", async () => {
     const project = createEmptyProject("Device images");
-    const htmlToImage = await import("html-to-image");
-    vi.spyOn(htmlToImage, "toPng").mockResolvedValue("data:image/png;base64,aGVsbG8=");
-    const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      callback(0);
-      return 1;
-    });
-    const originalDocument = globalThis.document;
-    const appended: HTMLIFrameElement[] = [];
-    const fakeStage = {} as HTMLElement;
-    const fakeDocument = {
-      images: [],
-      querySelector: () => fakeStage,
-    } as unknown as Document;
-    const fakeFrame = {
-      title: "",
-      style: {},
-      contentDocument: fakeDocument,
-      setAttribute: () => undefined,
-      remove: vi.fn(),
-      onload: null as (() => void) | null,
-      onerror: null as (() => void) | null,
-    } as unknown as HTMLIFrameElement;
-    Object.defineProperty(fakeFrame, "srcdoc", {
-      set: () => queueMicrotask(() => fakeFrame.onload?.(
-        new Event("load") as ProgressEvent<EventTarget>,
-      )),
-    });
-    vi.stubGlobal("document", {
-      createElement: (tagName: string) => tagName === "iframe" ? fakeFrame : document.createElement(tagName),
-      body: { append: (element: HTMLIFrameElement) => appended.push(element) },
-    });
+    const capture = vi
+      .spyOn(sandboxedCapture, "captureStageInSandbox")
+      .mockImplementation(async ({ pixelRatios }) =>
+        pixelRatios.map(() => "data:image/png;base64,aGVsbG8="),
+      );
 
     try {
       const output = await generateDeviceImageArchive(project, {
@@ -340,16 +314,21 @@ describe("local HTML bundle export", () => {
         "images/tablet-2x.png",
         "images/tablet-3x.png",
       ]);
-      expect(appended).toHaveLength(3);
-      expect(fakeFrame.remove).toHaveBeenCalledTimes(3);
-      expect(htmlToImage.toPng).toHaveBeenCalledTimes(9);
-      expect(htmlToImage.toPng).toHaveBeenNthCalledWith(1, fakeStage, { pixelRatio: 1, cacheBust: true });
-      expect(htmlToImage.toPng).toHaveBeenNthCalledWith(2, fakeStage, { pixelRatio: 2, cacheBust: true });
-      expect(htmlToImage.toPng).toHaveBeenNthCalledWith(3, fakeStage, { pixelRatio: 3, cacheBust: true });
+      expect(await archive.file("images/desktop-1x.png")?.async("string")).toBe("hello");
+
+      // One sandboxed render per device, each asked for all three pixel ratios.
+      expect(capture).toHaveBeenCalledTimes(3);
+      for (const [options] of capture.mock.calls) {
+        expect(options.pixelRatios).toEqual([1, 2, 3]);
+        expect(options.html).toContain('id="stage"');
+      }
+      expect(capture.mock.calls.map(([options]) => options.title)).toEqual([
+        "Desktop 1440 × 900 image export renderer",
+        "iPad Pro 12.9″ image export renderer",
+        "iPhone 15 Pro image export renderer",
+      ]);
     } finally {
       vi.restoreAllMocks();
-      vi.stubGlobal("requestAnimationFrame", originalRequestAnimationFrame);
-      vi.stubGlobal("document", originalDocument);
     }
   });
 });
