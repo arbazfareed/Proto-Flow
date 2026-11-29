@@ -8,6 +8,10 @@ import { OnboardingWizard } from "./OnboardingWizard";
 
 vi.mock("../diagnostics/observability", () => ({ trackEvent: vi.fn() }));
 
+// These tests click through the whole wizard with real keyboard and mouse events. On a slow Windows
+// CI machine that can take longer than the default 5 seconds, which made them fail at random.
+vi.setConfig({ testTimeout: 30_000 });
+
 function renderWizard() {
   const props = {
     initialTheme: "dark" as const,
