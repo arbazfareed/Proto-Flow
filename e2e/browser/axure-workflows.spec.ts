@@ -77,7 +77,8 @@ test("PF-T716 W2 — mobile screens, touch-mode preview, and responsive HTML exp
   await startWorkspace(page, "Mobile app");
   await expect(page.locator(".document-name")).toHaveText("Mobile app");
 
-  for (let screen = 1; screen < 5; screen += 1) {
+  // The Mobile app starter already has four linked screens (B42); one more makes five.
+  for (let screen = 4; screen < 5; screen += 1) {
     await page.getByRole("button", { name: "Add screen" }).click();
     const picker = page.getByRole("dialog", { name: "Choose a device" });
     await picker.getByRole("textbox", { name: "Search devices" }).fill("iPhone 15");
