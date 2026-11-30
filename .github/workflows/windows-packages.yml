@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - feature/cross-platform-desktop-releases
+      - release/desktop-installers
   workflow_dispatch:
 
 permissions:

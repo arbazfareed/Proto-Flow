@@ -16,6 +16,7 @@ on:
   push:
     branches:
       - feature/cross-platform-desktop-releases
+      - release/desktop-installers
     tags:
       - "v*"
   workflow_dispatch:
