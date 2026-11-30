@@ -30,7 +30,7 @@ import { MAX_WIDGET_TEXT_LENGTH } from "./textMeasurement";
 import { getSafeBlendMode, normalizeListItems, styleColorToRgba } from "./styleInspector";
 import { renderCanvasIconSvg, useFullIconSet } from "./iconLibrary";
 import { PLAIN_BOX_TYPES } from "../project/plainBoxes";
-import { readableTextOnFill } from "./readableText";
+import { DARK_TEXT_COLOUR, LIGHT_TEXT_COLOUR, readableTextOnFill } from "./readableText";
 import { avatarInitials } from "../project/avatarInitials";
 
 /**
@@ -2242,6 +2242,84 @@ function PricingCardShape({ widget, fill, stroke, strokeWidth }: ShapeComponentP
 
 
 
+/** The columns and rows a table widget holds, or null when it has none (then the canvas keeps the sample grid). */
+export function readTableData(
+  props: Record<string, unknown>,
+): { columns: string[]; rows: Array<Record<string, unknown>> } | null {
+  const columns = Array.isArray(props.columns)
+    ? props.columns.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 8)
+    : [];
+  const rows = Array.isArray(props.rows)
+    ? props.rows.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object" && !Array.isArray(entry))
+    : [];
+  return columns.length > 0 && rows.length > 0 ? { columns, rows } : null;
+}
+
+/** A table widget's own data drawn as a header row and rows, in a colour that reads on its fill (the preview does the same). */
+function TableRows({
+  widget,
+  frameFill,
+  data,
+}: {
+  widget: Widget;
+  frameFill: string;
+  data: { columns: string[]; rows: Array<Record<string, unknown>> };
+}) {
+  const ink = readableTextOnFill(frameFill);
+  const headerHeight = 26;
+  const rowHeight = 28;
+  const top = 30;
+  const columnWidth = (widget.width - 20) / data.columns.length;
+  const visibleRows = Math.max(0, Math.floor((widget.height - top - headerHeight - 6) / rowHeight));
+  return (
+    <Group>
+      <Rect x={10} y={top} width={widget.width - 20} height={headerHeight} fill={ink} opacity={0.1} cornerRadius={4} perfectDrawEnabled={false} />
+      {data.columns.map((column, index) => (
+        <KonvaText
+          key={column}
+          x={10 + index * columnWidth + 8}
+          y={top + 7}
+          width={columnWidth - 12}
+          height={14}
+          text={column}
+          fontFamily="Arial"
+          fontSize={11}
+          fontStyle="bold"
+          fill={ink}
+          opacity={0.75}
+          ellipsis
+          wrap="none"
+          perfectDrawEnabled={false}
+        />
+      ))}
+      {data.rows.slice(0, visibleRows).map((row, rowIndex) => {
+        const y = top + headerHeight + rowIndex * rowHeight;
+        return (
+          <Group key={rowIndex}>
+            {data.columns.map((column, index) => (
+              <KonvaText
+                key={column}
+                x={10 + index * columnWidth + 8}
+                y={y + 8}
+                width={columnWidth - 12}
+                height={14}
+                text={String(row[column] ?? "")}
+                fontFamily="Arial"
+                fontSize={12}
+                fill={ink}
+                ellipsis
+                wrap="none"
+                perfectDrawEnabled={false}
+              />
+            ))}
+            <Line points={[10, y + rowHeight, widget.width - 10, y + rowHeight]} stroke={ink} opacity={0.12} strokeWidth={1} perfectDrawEnabled={false} />
+          </Group>
+        );
+      })}
+    </Group>
+  );
+}
+
 function DataElementShape({ widget, fill, stroke, strokeWidth }: ShapeComponentProps) {
   const title = getWidgetProp(widget, "label", getShapeDefinition(widget.type)?.label ?? "Data");
   const frameFill = fill ?? "#20232c";
@@ -2265,7 +2343,7 @@ function DataElementShape({ widget, fill, stroke, strokeWidth }: ShapeComponentP
         fontFamily="Arial"
         fontSize={11}
         fontStyle="bold"
-        fill="#d7d6dd"
+        fill={readableTextOnFill(frameFill) === LIGHT_TEXT_COLOUR ? "#d7d6dd" : DARK_TEXT_COLOUR}
         ellipsis
         perfectDrawEnabled={false}
       />
@@ -2358,6 +2436,8 @@ function DataElementShape({ widget, fill, stroke, strokeWidth }: ShapeComponentP
             });
           })()}
         </Group>
+      ) : widget.type === "table" && readTableData(widget.props) ? (
+        <TableRows widget={widget} frameFill={frameFill} data={readTableData(widget.props)!} />
       ) : widget.type === "table" ? (
         <Group>
           {[0, 1, 2].map((row) => (

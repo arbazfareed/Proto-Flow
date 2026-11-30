@@ -7,8 +7,7 @@ import {
   getShapeDefinition,
   measureTextBounds,
   MAX_WIDGET_TEXT_LENGTH,
-  SHAPE_TOOLS,
-} from "./shapes";
+  SHAPE_TOOLS, readTableData } from "./shapes";
 
 describe("canvas shape registry", () => {
   it("registers each creation tool and its expected defaults", () => {
@@ -271,5 +270,33 @@ describe("canvas shape registry", () => {
     const measured = measureTextBounds("x".repeat(20_000), "Arial", 12);
     expect(measured.width).toBeLessThan(100_000);
     expect(measured.height).toBeLessThan(20_000);
+  });
+});
+
+describe("readTableData (the canvas draws a table's own data)", () => {
+  it("returns the columns and rows a table holds", () => {
+    expect(readTableData({
+      columns: ["Name", "Status"],
+      rows: [{ Name: "Alex", Status: "Active" }, { Name: "Sam", Status: "Invited" }],
+    })).toEqual({
+      columns: ["Name", "Status"],
+      rows: [{ Name: "Alex", Status: "Active" }, { Name: "Sam", Status: "Invited" }],
+    });
+  });
+
+  it("returns null when there is nothing to draw, so the sample grid stays", () => {
+    expect(readTableData({})).toBeNull();
+    expect(readTableData({ columns: ["A"], rows: [] })).toBeNull();
+    expect(readTableData({ columns: [], rows: [{ A: 1 }] })).toBeNull();
+    expect(readTableData({ columns: "A", rows: "B" })).toBeNull();
+  });
+
+  it("ignores entries that are not text columns or record rows, and keeps at most 8 columns", () => {
+    const data = readTableData({
+      columns: ["A", 2, "", "B", null, "C", "D", "E", "F", "G", "H", "I"],
+      rows: [{ A: 1 }, "x", null, [1, 2], { B: 2 }],
+    });
+    expect(data?.columns).toEqual(["A", "B", "C", "D", "E", "F", "G", "H"]);
+    expect(data?.rows).toEqual([{ A: 1 }, { B: 2 }]);
   });
 });
