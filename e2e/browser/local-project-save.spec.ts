@@ -22,7 +22,8 @@ test("downloads a portable local project without contacting cloud services", asy
     screens: Array<{ widgets: unknown[] }>;
   };
   expect(project.name).toBe("Responsive web");
-  expect(project.screens).toHaveLength(1);
+  // The Responsive web starter is a four-screen flow (B42); its first screen has four widgets.
+  expect(project.screens).toHaveLength(4);
   expect(project.screens[0].widgets).toHaveLength(4);
   expect(meteredRequests).toEqual([]);
 });
