@@ -529,7 +529,7 @@ describe("ProtoFlow project schema", () => {
       expect((error as SchemaValidationError).issues.length).toBeGreaterThan(0);
       expect((error as SchemaValidationError).issues[0].path).toContain("schemaVersion");
       expect(formatProjectValidationError(error as SchemaValidationError)).toBe(
-        "Incompatible schema version (2.0.0). Please update Proto Flow.",
+        "Incompatible schema version (2.0.0). Please update ProtoFlow.",
       );
     }
   });

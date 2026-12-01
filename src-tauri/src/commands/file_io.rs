@@ -17,7 +17,7 @@ const MAX_PROJECT_FILE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_VERSION_HISTORY_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_HTML_EXPORT_FILE_BYTES: usize = 100 * 1024 * 1024;
 const PROJECT_EXTENSION: &str = "pflow";
-const PROJECT_FILTER_NAME: &str = "Proto Flow project";
+const PROJECT_FILTER_NAME: &str = "ProtoFlow project";
 const HTML_EXPORT_EXTENSION: &str = "zip";
 const HTML_EXPORT_FILTER_NAME: &str = "HTML bundle archive";
 const MAX_IMAGE_FILE_BYTES: u64 = 25 * 1024 * 1024;
@@ -50,7 +50,7 @@ fn validate_project_path(path: &Path) -> Result<(), String> {
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case(PROJECT_EXTENSION))
     {
-        return Err("Proto Flow project files must use the .pflow extension.".into());
+        return Err("ProtoFlow project files must use the .pflow extension.".into());
     }
     Ok(())
 }

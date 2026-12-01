@@ -31,14 +31,14 @@ export function UpdateToast({ requestId }: UpdateToastProps) {
       if (active && availableUpdate) setUpdate(availableUpdate);
       else if (availableUpdate) {
         void availableUpdate.close().catch((error) => {
-          console.error("Could not release the unused Proto Flow update.", error);
+          console.error("Could not release the unused ProtoFlow update.", error);
         });
       } else if (active && userRequested) {
         setCheckResult("up-to-date");
       }
     }).catch((error: unknown) => {
       if (active && userRequested) setCheckResult("failed");
-      console.error("Could not check for a Proto Flow update.", error);
+      console.error("Could not check for a ProtoFlow update.", error);
     });
     return () => {
       active = false;
@@ -60,7 +60,7 @@ export function UpdateToast({ requestId }: UpdateToastProps) {
       await installAvailableUpdate(update);
       trackEvent("app_updated");
     } catch (error) {
-      console.error("Could not install the Proto Flow update.", error);
+      console.error("Could not install the ProtoFlow update.", error);
       setInstallError(true);
       setInstalling(false);
     }
@@ -91,7 +91,7 @@ export function UpdateToast({ requestId }: UpdateToastProps) {
   const dismiss = () => {
     setUpdate(null);
     void update.close().catch((error) => {
-      console.error("Could not release the dismissed Proto Flow update.", error);
+      console.error("Could not release the dismissed ProtoFlow update.", error);
     });
   };
 
@@ -105,7 +105,7 @@ export function UpdateToast({ requestId }: UpdateToastProps) {
       >
         <X size={15} />
       </button>
-      <strong>Proto Flow {update.version} is available</strong>
+      <strong>ProtoFlow {update.version} is available</strong>
       <span>{installing ? "Downloading and installing…" : "A new version is ready to install."}</span>
       {installError && <span className="update-toast-error">Update could not be verified or installed. Please try again.</span>}
       <button className="button button-primary update-toast-install" onClick={() => void installUpdate()} disabled={installing}>

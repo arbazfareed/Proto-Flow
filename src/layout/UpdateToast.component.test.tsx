@@ -35,7 +35,7 @@ describe("UpdateToast", () => {
     installAvailableUpdate.mockResolvedValue(undefined);
     renderWithProviders(<UpdateToast requestId={1} />);
 
-    expect(await screen.findByText("Proto Flow 2.0.0 is available")).toBeInTheDocument();
+    expect(await screen.findByText("ProtoFlow 2.0.0 is available")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /install update/i }));
 
     await waitFor(() => expect(installAvailableUpdate).toHaveBeenCalledWith(update));
@@ -82,7 +82,7 @@ describe("UpdateToast", () => {
   it("still announces an update found by the automatic check", async () => {
     checkForUpdate.mockResolvedValue(fakeUpdate());
     renderWithProviders(<UpdateToast requestId={0} />);
-    expect(await screen.findByText("Proto Flow 2.0.0 is available")).toBeInTheDocument();
+    expect(await screen.findByText("ProtoFlow 2.0.0 is available")).toBeInTheDocument();
   });
 
   it("releases a dismissed update", async () => {
@@ -93,6 +93,6 @@ describe("UpdateToast", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Dismiss update notification" }));
 
     await waitFor(() => expect(update.close).toHaveBeenCalledOnce());
-    expect(screen.queryByText("Proto Flow 2.0.0 is available")).not.toBeInTheDocument();
+    expect(screen.queryByText("ProtoFlow 2.0.0 is available")).not.toBeInTheDocument();
   });
 });
