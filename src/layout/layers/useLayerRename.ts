@@ -7,21 +7,21 @@ export type LayerRenameContext = LayerBulkActionsContext & ReturnType<typeof use
 
 export function useLayerRename(ctx: LayerBulkActionsContext) {
   const { setRenamingWidgetId, setRenameDraft, cancelWidgetRenameRef, renameDraft, hierarchyWidgets, setWidgetProperty } = ctx;
-    const beginWidgetRename = (widget: Widget) => {
-      setRenamingWidgetId(widget.id);
-      setRenameDraft(widgetLabel(widget));
-    };
-    const finishWidgetRename = (widgetId: string) => {
-      if (cancelWidgetRenameRef.current) {
-        cancelWidgetRenameRef.current = false;
-        setRenamingWidgetId(null);
-        return;
-      }
-      const name = renameDraft.trim().slice(0, 120);
-      if (name && hierarchyWidgets.find((widget) => widget.id === widgetId)?.name !== name) {
-        setWidgetProperty(widgetId, { name });
-      }
+  const beginWidgetRename = (widget: Widget) => {
+    setRenamingWidgetId(widget.id);
+    setRenameDraft(widgetLabel(widget));
+  };
+  const finishWidgetRename = (widgetId: string) => {
+    if (cancelWidgetRenameRef.current) {
+      cancelWidgetRenameRef.current = false;
       setRenamingWidgetId(null);
-    };
+      return;
+    }
+    const name = renameDraft.trim().slice(0, 120);
+    if (name && hierarchyWidgets.find((widget) => widget.id === widgetId)?.name !== name) {
+      setWidgetProperty(widgetId, { name });
+    }
+    setRenamingWidgetId(null);
+  };
   return { beginWidgetRename, finishWidgetRename };
 }
