@@ -34,7 +34,7 @@ export function subscribeAutosaveErrors(
 }
 
 function reportAutosaveWriteError(error: unknown): void {
-  console.error("Could not write Proto Flow autosave data.", error);
+  console.error("Could not write ProtoFlow autosave data.", error);
   autosaveErrorListeners.forEach((listener) => {
     listener("Autosave failed. Save your project to disk and check available storage.");
   });
@@ -96,7 +96,7 @@ async function readOverflowSnapshot(): Promise<string | null> {
     const value = await runOverflowRequest<unknown>("readonly", (store) => store.get(OVERFLOW_KEY));
     return typeof value === "string" ? value : null;
   } catch (error) {
-    console.error("Could not read Proto Flow autosave data from IndexedDB.", error);
+    console.error("Could not read ProtoFlow autosave data from IndexedDB.", error);
     return null;
   }
 }
@@ -107,7 +107,7 @@ async function deleteOverflowSnapshot(): Promise<void> {
   try {
     await runOverflowRequest("readwrite", (store) => store.delete(OVERFLOW_KEY));
   } catch (error) {
-    console.error("Could not remove Proto Flow autosave data from IndexedDB.", error);
+    console.error("Could not remove ProtoFlow autosave data from IndexedDB.", error);
   }
 }
 
@@ -142,7 +142,7 @@ function removeStoredSnapshot(key: string): void {
   try {
     localStorage.removeItem(key);
   } catch (error) {
-    console.error("Could not remove Proto Flow autosave data.", error);
+    console.error("Could not remove ProtoFlow autosave data.", error);
   }
 }
 
@@ -155,7 +155,7 @@ function readLegacyAutosave(now: number): AutosaveSnapshot | null {
   try {
     serialized = localStorage.getItem(LEGACY_RECOVERY_KEY);
   } catch (error) {
-    console.error("Could not read previous Proto Flow recovery data.", error);
+    console.error("Could not read previous ProtoFlow recovery data.", error);
     return null;
   }
   if (!serialized) return null;
@@ -181,7 +181,7 @@ function readLegacyAutosave(now: number): AutosaveSnapshot | null {
     localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(snapshot));
     return snapshot;
   } catch (error) {
-    console.error("Could not migrate previous Proto Flow recovery data.", error);
+    console.error("Could not migrate previous ProtoFlow recovery data.", error);
     return snapshot;
   }
 }
@@ -191,7 +191,7 @@ export function readAutosave(): AutosaveSnapshot | null {
   try {
     serialized = localStorage.getItem(AUTOSAVE_KEY);
   } catch (error) {
-    console.error("Could not read Proto Flow autosave data.", error);
+    console.error("Could not read ProtoFlow autosave data.", error);
     return null;
   }
   if (!serialized) return readLegacyAutosave(Date.now());

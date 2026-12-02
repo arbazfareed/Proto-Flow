@@ -404,7 +404,7 @@ describe("PreviewWidget accordion", () => {
       props: {
         label: "Help",
         items: [
-          { title: "What is Proto Flow?", answer: "A prototyping tool." },
+          { title: "What is ProtoFlow?", answer: "A prototyping tool." },
           { title: "Can I customize it?", content: "Yes, using widget properties." },
         ],
       },
@@ -425,7 +425,7 @@ describe("PreviewWidget accordion", () => {
       />,
     );
 
-    const firstSection = rendered.getByRole("button", { name: "What is Proto Flow?" });
+    const firstSection = rendered.getByRole("button", { name: "What is ProtoFlow?" });
     expect(firstSection).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(firstSection);
     expect(firstSection).toHaveAttribute("aria-expanded", "true");

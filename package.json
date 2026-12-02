@@ -2,6 +2,8 @@
   "name": "proto-flow",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
+  "author": "Proto Flow UI/UX Design",
   "type": "module",
   "scripts": {
     "dev": "vite",

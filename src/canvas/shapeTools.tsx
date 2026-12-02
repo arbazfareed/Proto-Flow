@@ -458,7 +458,7 @@ function genericElementDefinition(
               : type === "empty-state"
                 ? { label: "Nothing here yet", subtitle: "New items will appear here." }
                 : type === "code-block"
-                  ? { label: "const app = 'Proto Flow';", language: "JavaScript" }
+                  ? { label: "const app = 'ProtoFlow';", language: "JavaScript" }
                   : type === "segmented-control"
                     ? { label: "Overview  |  Activity  |  Settings", selected: 0 }
                     : type === "step-indicator"

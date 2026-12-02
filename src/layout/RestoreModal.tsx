@@ -23,7 +23,7 @@ export function RestoreModal() {
     try {
       clearAutosave();
     } catch (error) {
-      console.error("Could not discard Proto Flow autosave data.", error);
+      console.error("Could not discard ProtoFlow autosave data.", error);
     }
     setSnapshot(null);
   };
@@ -59,7 +59,7 @@ export function RestoreModal() {
         <span className="eyebrow">{crashed ? "CRASH RECOVERY" : "UNSAVED WORK"}</span>
         <h2 id="recovery-title">Restore unsaved work?</h2>
         <p>
-          {crashed ? "Proto Flow did not close properly last time. It found" : "Proto Flow found"} unsaved changes from {new Date(snapshot.ts).toLocaleString()}. Restore the recovered copy of <strong>{snapshot.project.name}</strong>?
+          {crashed ? "ProtoFlow did not close properly last time. It found" : "ProtoFlow found"} unsaved changes from {new Date(snapshot.ts).toLocaleString()}. Restore the recovered copy of <strong>{snapshot.project.name}</strong>?
         </p>
         <div className="dialog-actions">
           <button className="button button-quiet" onClick={discard}>Discard</button>
