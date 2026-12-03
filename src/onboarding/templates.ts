@@ -3,6 +3,7 @@ import type { DevicePreset } from "../devices/types";
 import { createDefaultBreakpoints } from "../project/responsive";
 import { createEmptyProject, parseProject } from "../project/schema";
 import type { Project, Screen, Widget } from "../project/schema";
+import { createLandingProject } from "./templateLanding";
 
 export const STARTER_TEMPLATE_IDS = [
   "blank",
@@ -365,96 +366,8 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
         { from: "customers", widget: customersBack, go: "overview" },
       ]);
     }
-    case "landing-page": {
-      const wide = presetById("desktop-1920-1080");
-      const explore = button("Explore the product", 180, 432, 210);
-      const seePricing = button("See pricing", 180, 660, 200);
-      const featuresBack = quietButton("Back", 400, 660, 140);
-      const starter = button("Choose Starter", 180, 640, 200);
-      const team = button("Choose Team", 720, 640, 200);
-      const business = button("Choose Business", 1260, 640, 200);
-      const pricingBack = quietButton("Back", 180, 710, 140);
-      const createAccount = button("Create account", 180, 400, 520);
-      const signupBack = quietButton("Back to pricing", 180, 470, 520);
-      const backHome = button("Back to home", 180, 440, 210);
-      return createStarterFlow(project, "Landing page", [
-        {
-          key: "landing",
-          name: "Landing page",
-          device: wide,
-          widgets: [
-            text("Build something\nremarkable.", 180, 170, 720, 140, 52),
-            bodyText("A thoughtful place to bring your best ideas to life.", 180, 340, 620, 56, "#5c6472", 20),
-            explore,
-            widget("card", "Product preview", 1030, 170, 650, 540, { label: "Product preview" }),
-          ],
-        },
-        {
-          key: "features",
-          name: "Features",
-          device: wide,
-          widgets: [
-            text("Everything you need to ship", 180, 120, 1200, 70, 44),
-            bodyText("Three ideas that keep your team moving.", 180, 210, 800, 36, "#5c6472", 20),
-            widget("card", "Plan together", 180, 300, 480, 300, { label: "Plan together", subtitle: "Ideas, comments and decisions in one place." }),
-            widget("card", "Prototype fast", 720, 300, 480, 300, { label: "Prototype fast", subtitle: "Drag, drop and link screens in minutes." }),
-            widget("card", "Share instantly", 1260, 300, 480, 300, { label: "Share instantly", subtitle: "Send a link and get feedback the same day." }),
-            seePricing,
-            featuresBack,
-          ],
-        },
-        {
-          key: "pricing",
-          name: "Pricing",
-          device: wide,
-          widgets: [
-            text("Simple pricing", 180, 120, 1200, 70, 44),
-            bodyText("Start free. Upgrade when your team grows.", 180, 210, 800, 36, "#5c6472", 20),
-            widget("card", "Starter", 180, 300, 480, 300, { label: "Starter", subtitle: "Free for one person" }),
-            widget("card", "Team", 720, 300, 480, 300, { label: "Team", subtitle: "$12 per person, per month" }),
-            widget("card", "Business", 1260, 300, 480, 300, { label: "Business", subtitle: "$29 per person, per month" }),
-            starter,
-            team,
-            business,
-            pricingBack,
-          ],
-        },
-        {
-          key: "signup",
-          name: "Sign up",
-          device: wide,
-          widgets: [
-            text("Create your account", 180, 120, 1200, 70, 44),
-            bodyText("It takes less than a minute.", 180, 200, 800, 36, "#5c6472", 20),
-            field("Work email", "you@company.com", 180, 260, 520, "email"),
-            field("Password", "Choose a password", 180, 330, 520, "password"),
-            createAccount,
-            signupBack,
-          ],
-        },
-        {
-          key: "welcome",
-          name: "Welcome",
-          device: wide,
-          widgets: [
-            text("You’re in. Welcome aboard.", 180, 300, 1200, 70, 44),
-            bodyText("Check your inbox to confirm your email address.", 180, 390, 900, 36, "#5c6472", 20),
-            backHome,
-          ],
-        },
-      ], [
-        { from: "landing", widget: explore, go: "features" },
-        { from: "features", widget: seePricing, go: "pricing" },
-        { from: "features", widget: featuresBack, back: true },
-        { from: "pricing", widget: starter, go: "signup" },
-        { from: "pricing", widget: team, go: "signup" },
-        { from: "pricing", widget: business, go: "signup" },
-        { from: "pricing", widget: pricingBack, back: true },
-        { from: "signup", widget: createAccount, go: "welcome" },
-        { from: "signup", widget: signupBack, back: true },
-        { from: "welcome", widget: backHome, go: "landing" },
-      ]);
-    }
+    case "landing-page":
+      return createLandingProject(project);
     case "form-flow": {
       const panelX = 670;
       const panelY = 106;
