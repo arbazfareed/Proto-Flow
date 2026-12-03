@@ -37,7 +37,7 @@ function pickProjectFileInBrowser(): Promise<File | null> {
   });
 }
 
-/** The parts of the browser's File System Access API that Proto Flow uses (Chrome, Edge). */
+/** The parts of the browser's File System Access API that ProtoFlow uses (Chrome, Edge). */
 interface BrowserFileHandle {
   readonly name: string;
   getFile(): Promise<File>;
@@ -54,7 +54,7 @@ interface BrowserFileAccess {
 }
 
 const PROJECT_FILE_TYPES = [
-  { description: "Proto Flow project", accept: { "application/json": [".pflow"] } },
+  { description: "ProtoFlow project", accept: { "application/json": [".pflow"] } },
 ];
 
 function getBrowserFileAccess(): BrowserFileAccess | null {

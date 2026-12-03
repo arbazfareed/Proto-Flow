@@ -759,7 +759,7 @@ export function parseProject(raw: unknown): Project {
       {
         code: "custom",
         path: ["schemaVersion"],
-        message: `Incompatible schema version (${value.schemaVersion}). Please update Proto Flow.`,
+        message: `Incompatible schema version (${value.schemaVersion}). Please update ProtoFlow.`,
         input: value.schemaVersion,
       },
     ]);

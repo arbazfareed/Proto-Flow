@@ -2046,7 +2046,7 @@ function EmptyStateShape({ widget, fill, stroke, strokeWidth }: ShapeComponentPr
 }
 
 function CodeBlockShape({ widget, fill, stroke, strokeWidth }: ShapeComponentProps) {
-  const code = getWidgetProp(widget, "label", "const app = 'Proto Flow';");
+  const code = getWidgetProp(widget, "label", "const app = 'ProtoFlow';");
   return (
     <Group>
       <Rect

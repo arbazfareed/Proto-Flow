@@ -26,7 +26,7 @@ describe("RestoreModal", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Restore unsaved work?" });
     expect(dialog).toHaveTextContent("UNSAVED WORK");
-    expect(dialog).toHaveTextContent("Proto Flow found unsaved changes");
+    expect(dialog).toHaveTextContent("ProtoFlow found unsaved changes");
     expect(dialog).not.toHaveTextContent(/crash/i);
     expect(dialog).not.toHaveTextContent("did not close properly");
   });
@@ -39,7 +39,7 @@ describe("RestoreModal", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Restore unsaved work?" });
     expect(dialog).toHaveTextContent("CRASH RECOVERY");
-    expect(dialog).toHaveTextContent("Proto Flow did not close properly last time");
+    expect(dialog).toHaveTextContent("ProtoFlow did not close properly last time");
   });
 
   it("does not say crash on a first start, when nothing is known", async () => {

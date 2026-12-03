@@ -59,7 +59,7 @@ describe("project file commands", () => {
 
     await expect(openProjectFile()).rejects.toMatchObject({
       name: "SchemaValidationError",
-      message: "Project validation failed: schemaVersion: Incompatible schema version (2.5.0). Please update Proto Flow.",
+      message: "Project validation failed: schemaVersion: Incompatible schema version (2.5.0). Please update ProtoFlow.",
     });
   });
 
