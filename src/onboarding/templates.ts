@@ -5,6 +5,7 @@ import { createEmptyProject, parseProject } from "../project/schema";
 import type { Project, Screen, Widget } from "../project/schema";
 import { createDashboardProject } from "./templateDashboard";
 import { createLandingProject } from "./templateLanding";
+import { createLoginProject } from "./templateLogin";
 
 export const STARTER_TEMPLATE_IDS = [
   "blank",
@@ -549,115 +550,8 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
         { from: "thanks", widget: backHome, go: "home" },
       ]);
     }
-    case "login": {
-      const loginCard = surface("Sign in card", 705, 112, 420, 570, "#20222b");
-      const forgot = widget("link", "Forgot password?", 939, 446, 146, 22, {
-        text: "Forgot password?",
-        fontFamily: "Arial",
-        fontSize: 12,
-        fontWeight: "normal",
-        align: "right",
-      }, { fill: "#bca9ff", fillOpacity: 1, stroke: null, strokeWidth: 0 });
-      const signIn = button("Sign in", 745, 494, 340);
-      const createLink = bodyText("New to ProtoFlow?  Create an account", 745, 566, 340, 28, "#bca9ff");
-      const signOut = quietButton("Sign out", 1204, 48, 156);
-      const sendReset = button("Send reset link", 440, 336, 420);
-      const resetBack = quietButton("Back to sign in", 440, 400, 420);
-      const checkBack = button("Back to sign in", 440, 280, 260);
-      const createAccount = button("Create account", 440, 410, 420);
-      const haveAccount = quietButton("I already have an account", 440, 474, 420);
-      return createStarterFlow(project, "Sign in", [
-        {
-          key: "signin",
-          name: "Sign in",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            surface("Brand panel", 315, 112, 330, 570, "#272337"),
-            text("protoflow", 347, 154, 250, 36, 22, "#f2f1f8"),
-            text("Your next\nbig idea starts here.", 347, 260, 270, 108, 30, "#f2f1f8"),
-            bodyText("Sign in to pick up right where you left off.", 347, 390, 250, 58, "#a9afbd"),
-            widget("badge", "Prototype faster", 347, 520, 160, 32, {
-              label: "PROTOTYPE FASTER",
-              color: "#e5d9ff",
-            }, { fill: "#44365e", fillOpacity: 1, stroke: "#5a487c", strokeWidth: 1, cornerRadius: 10 }),
-            loginCard,
-            text("Welcome back", 745, 160, 340, 40, 28, "#f2f1f8"),
-            bodyText("Enter your details to access your workspace.", 745, 208, 340, 46, "#a9afbd"),
-            widget("input", "Email address", 745, 292, 340, 48, {
-              label: "Email address",
-              placeholder: "you@example.com",
-              type: "email",
-            }),
-            widget("input", "Password", 745, 370, 340, 48, {
-              label: "Password",
-              placeholder: "Enter your password",
-              type: "password",
-            }),
-            widget("checkbox", "Remember me", 745, 444, 150, 24, { label: "Remember me" }),
-            forgot,
-            signIn,
-            createLink,
-          ],
-        },
-        {
-          key: "home",
-          name: "Home",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Welcome back, Alex", 80, 48, 900, 44, 30),
-            bodyText("Here’s what’s new in your workspace.", 80, 96, 650, 24),
-            widget("metric-card", "Open projects", 80, 150, 300, 138, { label: "Open projects", value: "12", trend: "+2" }),
-            widget("metric-card", "Shared with you", 402, 150, 300, 138, { label: "Shared with you", value: "5", trend: "+1" }),
-            signOut,
-          ],
-        },
-        {
-          key: "reset",
-          name: "Reset password",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Reset your password", 440, 140, 560, 44, 30),
-            bodyText("Enter your email and we’ll send you a link.", 440, 196, 560, 30, "#5c6472", 16),
-            field("Email address", "you@example.com", 440, 260, 420, "email"),
-            sendReset,
-            resetBack,
-          ],
-        },
-        {
-          key: "check",
-          name: "Check your email",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Check your email", 440, 160, 560, 44, 30),
-            bodyText("We’ve sent a link to reset your password.", 440, 216, 560, 30, "#5c6472", 16),
-            checkBack,
-          ],
-        },
-        {
-          key: "create",
-          name: "Create account",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Create your account", 440, 100, 560, 44, 30),
-            field("Full name", "Alex Morgan", 440, 180, 420),
-            field("Email address", "you@example.com", 440, 254, 420, "email"),
-            field("Password", "Choose a password", 440, 328, 420, "password"),
-            createAccount,
-            haveAccount,
-          ],
-        },
-      ], [
-        { from: "signin", widget: signIn, go: "home" },
-        { from: "signin", widget: forgot, go: "reset" },
-        { from: "signin", widget: createLink, go: "create" },
-        { from: "home", widget: signOut, go: "signin" },
-        { from: "reset", widget: sendReset, go: "check" },
-        { from: "reset", widget: resetBack, go: "signin" },
-        { from: "check", widget: checkBack, go: "signin" },
-        { from: "create", widget: createAccount, go: "home" },
-        { from: "create", widget: haveAccount, go: "signin" },
-      ]);
-    }
+    case "login":
+      return createLoginProject(project);
     case "storefront": {
       const desktop = presetById("desktop-1440-900");
       const bagIcon = widget("icon-button", "Shopping bag", 1290, 30, 48, 48, { label: "Bag", iconName: "ShoppingBag" });
