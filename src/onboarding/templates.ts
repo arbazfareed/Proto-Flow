@@ -6,6 +6,7 @@ import type { Project, Screen, Widget } from "../project/schema";
 import { createDashboardProject } from "./templateDashboard";
 import { createLandingProject } from "./templateLanding";
 import { createLoginProject } from "./templateLogin";
+import { createStorefrontProject } from "./templateStorefront";
 
 export const STARTER_TEMPLATE_IDS = [
   "blank",
@@ -552,124 +553,7 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
     }
     case "login":
       return createLoginProject(project);
-    case "storefront": {
-      const desktop = presetById("desktop-1440-900");
-      const bagIcon = widget("icon-button", "Shopping bag", 1290, 30, 48, 48, { label: "Bag", iconName: "ShoppingBag" });
-      const addToBag = button("Add to bag", 756, 556, 420);
-      const checkout = button("Checkout", 64, 470, 300);
-      const keepShopping = quietButton("Continue shopping", 64, 534, 300);
-      const placeOrder = button("Place order", 64, 412, 420);
-      const backToBag = quietButton("Back to bag", 64, 476, 420);
-      const backToShop = button("Back to the shop", 64, 300, 220);
-      return createStarterFlow(project, "Storefront", [
-        {
-          key: "product",
-          name: "Storefront",
-          device: desktop,
-          widgets: [
-            text("FORMA", 64, 34, 180, 38, 22),
-            widget("link", "Shop  Collections  About", 326, 38, 380, 28, {
-              text: "Shop     Collections     About",
-              fontFamily: "Arial",
-              fontSize: 14,
-              fontWeight: "normal",
-            }, { fill: "#c5c8d2", fillOpacity: 1, stroke: null, strokeWidth: 0 }),
-            bagIcon,
-            widget("rectangle", "Product illustration", 64, 112, 640, 650, { label: "" }, {
-              fill: "#f5f1e8",
-              fillOpacity: 1,
-              stroke: "#d5c7b1",
-              strokeWidth: 1,
-              cornerRadius: 12,
-            }),
-            widget("ellipse", "Lamp shade", 234, 244, 300, 180, { label: "" }, {
-              fill: "#e9dfcf",
-              fillOpacity: 1,
-              stroke: "#d5c7b1",
-              strokeWidth: 2,
-            }),
-            widget("rectangle", "Lamp stem", 374, 405, 20, 190, { label: "" }, {
-              fill: "#9b845f",
-              fillOpacity: 1,
-              stroke: "#9b845f",
-              strokeWidth: 0,
-              cornerRadius: 8,
-            }),
-            widget("ellipse", "Lamp base", 307, 568, 154, 44, { label: "" }, {
-              fill: "#9b845f",
-              fillOpacity: 1,
-              stroke: "#9b845f",
-              strokeWidth: 0,
-            }),
-            widget("badge", "New arrival", 756, 134, 116, 30, { label: "NEW ARRIVAL" }),
-            text("Sculpted ceramic\nTable lamp", 756, 190, 560, 92, 34),
-            bodyText("Designed for warm light and quiet evenings.", 756, 300, 540, 30),
-            text("$148", 756, 370, 180, 40, 27),
-            bodyText("Matte ivory ceramic · Linen shade", 756, 425, 480, 28),
-            widget("stepper", "Quantity", 756, 482, 150, 48, { label: "Quantity", value: 1 }),
-            addToBag,
-            bodyText("Complimentary delivery · 30-day returns", 756, 624, 420, 26),
-          ],
-        },
-        {
-          key: "bag",
-          name: "Bag",
-          device: desktop,
-          widgets: [
-            text("FORMA", 64, 34, 180, 38, 22),
-            text("Your bag", 64, 110, 500, 44, 30),
-            widget("rectangle", "Item thumbnail", 64, 180, 120, 120, { label: "" }, {
-              fill: "#f5f1e8",
-              fillOpacity: 1,
-              stroke: "#d5c7b1",
-              strokeWidth: 1,
-              cornerRadius: 12,
-            }),
-            text("Sculpted ceramic table lamp", 210, 190, 500, 30, 20),
-            bodyText("Matte ivory ceramic · Linen shade", 210, 226, 500, 26),
-            bodyText("Quantity 1", 210, 262, 200, 24),
-            text("$148", 1100, 190, 200, 30, 22),
-            bodyText("Subtotal", 64, 340, 200, 26),
-            text("$148", 300, 336, 160, 30, 22),
-            bodyText("Delivery · Complimentary", 64, 388, 400, 26),
-            checkout,
-            keepShopping,
-          ],
-        },
-        {
-          key: "checkout",
-          name: "Checkout",
-          device: desktop,
-          widgets: [
-            text("FORMA", 64, 34, 180, 38, 22),
-            text("Checkout", 64, 110, 500, 44, 30),
-            field("Full name", "Alex Morgan", 64, 180, 420),
-            field("Delivery address", "12 Elm Street, Springfield", 64, 254, 420),
-            field("Card number", "1234 5678 9012 3456", 64, 328, 420),
-            placeOrder,
-            backToBag,
-          ],
-        },
-        {
-          key: "confirmed",
-          name: "Order confirmed",
-          device: desktop,
-          widgets: [
-            text("FORMA", 64, 34, 180, 38, 22),
-            text("Thank you for your order", 64, 160, 800, 56, 40),
-            bodyText("A confirmation is on its way to your inbox.", 64, 230, 700, 30, "#5c6472", 18),
-            backToShop,
-          ],
-        },
-      ], [
-        { from: "product", widget: addToBag, go: "bag" },
-        { from: "product", widget: bagIcon, go: "bag" },
-        { from: "bag", widget: checkout, go: "checkout" },
-        { from: "bag", widget: keepShopping, go: "product" },
-        { from: "checkout", widget: placeOrder, go: "confirmed" },
-        { from: "checkout", widget: backToBag, go: "bag" },
-        { from: "confirmed", widget: backToShop, go: "product" },
-      ]);
-    }
+    case "storefront":
+      return createStorefrontProject(project);
   }
 }
