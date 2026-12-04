@@ -3,6 +3,7 @@ import type { DevicePreset } from "../devices/types";
 import { createDefaultBreakpoints } from "../project/responsive";
 import { createEmptyProject, parseProject } from "../project/schema";
 import type { Project, Screen, Widget } from "../project/schema";
+import { createDashboardProject } from "./templateDashboard";
 import { createLandingProject } from "./templateLanding";
 
 export const STARTER_TEMPLATE_IDS = [
@@ -296,76 +297,8 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
         { from: "saved", widget: backToList, go: "list" },
       ]);
     }
-    case "dashboard": {
-      const desktop = presetById("desktop-1440-900");
-      const revenueCard = widget("metric-card", "Revenue", 48, 132, 300, 138, { label: "Total revenue", value: "$24,800", trend: "+12.8%" });
-      const ordersCard = widget("metric-card", "Orders", 370, 132, 300, 138, { label: "Orders this month", value: "1,284", trend: "+8.2%" });
-      const viewCustomers = button("View customers", 1198, 34, 150);
-      const revenueBack = quietButton("Back to overview", 48, 690, 200);
-      const ordersBack = quietButton("Back to overview", 48, 690, 200);
-      const customersBack = quietButton("Back to overview", 48, 690, 200);
-      return createStarterFlow(project, "Dashboard", [
-        {
-          key: "overview",
-          name: "Dashboard",
-          device: desktop,
-          widgets: [
-            text("Overview", 48, 34, 500, 44, 30),
-            bodyText("Here’s what’s happening with your workspace today.", 48, 80, 650, 24),
-            revenueCard,
-            ordersCard,
-            widget("chart", "Weekly activity", 48, 298, 622, 350, { label: "Weekly activity" }),
-            widget("table", "Recent activity", 698, 132, 650, 516, { label: "Recent activity" }),
-            viewCustomers,
-          ],
-        },
-        {
-          key: "revenue",
-          name: "Revenue",
-          device: desktop,
-          widgets: [
-            text("Revenue", 48, 34, 500, 44, 30),
-            bodyText("Total revenue this month, compared with last month.", 48, 80, 650, 24),
-            widget("metric-card", "Total revenue", 48, 132, 300, 138, { label: "Total revenue", value: "$24,800", trend: "+12.8%" }),
-            widget("metric-card", "Average order", 370, 132, 300, 138, { label: "Average order", value: "$19.31", trend: "+3.4%" }),
-            widget("chart", "Revenue by week", 48, 298, 622, 350, { label: "Revenue by week" }),
-            revenueBack,
-          ],
-        },
-        {
-          key: "orders",
-          name: "Orders",
-          device: desktop,
-          widgets: [
-            text("Orders", 48, 34, 500, 44, 30),
-            bodyText("Every order placed this month.", 48, 80, 650, 24),
-            widget("search", "Search orders", 48, 132, 410, 46, { label: "Search orders", placeholder: "Search by customer or order number" }),
-            widget("table", "All orders", 48, 198, 1300, 450, { label: "All orders" }),
-            ordersBack,
-          ],
-        },
-        {
-          key: "customers",
-          name: "Customers",
-          device: desktop,
-          widgets: [
-            text("Customers", 48, 34, 500, 44, 30),
-            bodyText("Who is buying, and who is new.", 48, 80, 650, 24),
-            widget("metric-card", "Active customers", 48, 132, 300, 138, { label: "Active customers", value: "1,092", trend: "+4.1%" }),
-            widget("metric-card", "New this month", 370, 132, 300, 138, { label: "New this month", value: "138", trend: "+9.6%" }),
-            widget("table", "Customer list", 48, 298, 1300, 350, { label: "Customer list" }),
-            customersBack,
-          ],
-        },
-      ], [
-        { from: "overview", widget: revenueCard, go: "revenue" },
-        { from: "overview", widget: ordersCard, go: "orders" },
-        { from: "overview", widget: viewCustomers, go: "customers" },
-        { from: "revenue", widget: revenueBack, go: "overview" },
-        { from: "orders", widget: ordersBack, go: "overview" },
-        { from: "customers", widget: customersBack, go: "overview" },
-      ]);
-    }
+    case "dashboard":
+      return createDashboardProject(project);
     case "landing-page":
       return createLandingProject(project);
     case "form-flow": {
