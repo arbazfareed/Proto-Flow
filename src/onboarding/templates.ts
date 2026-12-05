@@ -6,6 +6,7 @@ import type { Project, Screen, Widget } from "../project/schema";
 import { createDashboardProject } from "./templateDashboard";
 import { createLandingProject } from "./templateLanding";
 import { createLoginProject } from "./templateLogin";
+import { createMobileProject } from "./templateMobile";
 import { createStorefrontProject } from "./templateStorefront";
 
 export const STARTER_TEMPLATE_IDS = [
@@ -231,74 +232,8 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
   switch (templateId) {
     case "blank":
       return project;
-    case "mobile-app": {
-      const phone = presetById("iphone-15");
-      const getStarted = button("Get started", 24, 394, 345);
-      const todayCard = widget("card", "Today", 24, 208, 345, 160, { label: "Today", subtitle: "3 things on your list" });
-      const addTask = button("Add a task", 24, 360, 345);
-      const back = quietButton("Back", 24, 424, 345);
-      const saveTask = button("Save task", 24, 330, 345);
-      const cancel = quietButton("Cancel", 24, 394, 345);
-      const backToList = button("Back to today's list", 24, 340, 345);
-      return createStarterFlow(project, "Mobile app", [
-        {
-          key: "home",
-          name: "Mobile app",
-          device: phone,
-          widgets: [
-            text("Good morning", 28, 92, 330, 42, 28),
-            text("Your day, at a glance.", 28, 146, 330, 28, 16),
-            todayCard,
-            getStarted,
-            widget("bottom-nav", "Home", 24, 760, 345, 60, { label: "Home" }),
-          ],
-        },
-        {
-          key: "list",
-          name: "Today's list",
-          device: phone,
-          widgets: [
-            text("Today", 28, 92, 330, 42, 28),
-            bodyText("3 things on your list", 28, 146, 330, 28, "#5c6472", 16),
-            widget("checkbox", "Reply to Sam", 28, 206, 337, 28, { label: "Reply to Sam" }),
-            widget("checkbox", "Review the new designs", 28, 252, 337, 28, { label: "Review the new designs" }),
-            widget("checkbox", "Book flights", 28, 298, 337, 28, { label: "Book flights" }),
-            addTask,
-            back,
-          ],
-        },
-        {
-          key: "new",
-          name: "New task",
-          device: phone,
-          widgets: [
-            text("New task", 28, 92, 330, 42, 28),
-            field("Task name", "What needs doing?", 28, 160, 337),
-            field("Notes", "Anything to remember", 28, 236, 337),
-            saveTask,
-            cancel,
-          ],
-        },
-        {
-          key: "saved",
-          name: "Task added",
-          device: phone,
-          widgets: [
-            text("Task added", 28, 220, 337, 42, 28),
-            bodyText("It’s on your list for today.", 28, 274, 337, 28, "#5c6472", 16),
-            backToList,
-          ],
-        },
-      ], [
-        { from: "home", widget: getStarted, go: "list" },
-        { from: "home", widget: todayCard, go: "list" },
-        { from: "list", widget: addTask, go: "new" },
-        { from: "list", widget: back, back: true },
-        { from: "new", widget: saveTask, go: "saved" },
-        { from: "new", widget: cancel, back: true },
-        { from: "saved", widget: backToList, go: "list" },
-      ]);
-    }
+    case "mobile-app":
+      return createMobileProject(project);
     case "dashboard":
       return createDashboardProject(project);
     case "landing-page":

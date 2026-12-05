@@ -91,7 +91,7 @@ export function createStorefrontProject(project: Project): Project {
       text("4.9  (212 reviews)", 890, 280, 240, 14, W.muted),
       title("$148", 760, 324, 200, 52, 44, W.ink),
       text("Free delivery over $100", 880, 342, 260, 14, W.good),
-      text("Hand-glazed in small batches, with a linen shade that softens the light. Made for warm, quiet evenings.", 760, 400, 600, 17, W.muted),
+      copy("Hand-glazed in small batches, with a linen shade that softens the light. Made for warm, quiet evenings.", 760, 400, 600, 64, 17, W.muted),
       strong("Finish", 760, 482, 200, 15, W.ink),
       ...swatches.flatMap(([name, color], index) => [
         make("ellipse", `${name} swatch`, 760 + index * 110, 512, 36, 36, { label: "" }, { fill: color, fillOpacity: 1, stroke: index === 0 ? W.ink : W.line, strokeWidth: index === 0 ? 2 : 1 }),
