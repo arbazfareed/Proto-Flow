@@ -15,6 +15,7 @@ import {
   picture,
   presetById,
   primaryButton,
+  rule,
   strong,
   title,
   type StarterLink,
@@ -32,7 +33,7 @@ function cornerButton(label: string, x: number, width: number) {
 function tabBar(active: "Home" | "Today" | "Profile"): Widget[] {
   const tabs: Array<["Home" | "Today" | "Profile", string]> = [["Home", "Home"], ["Today", "CalendarCheck"], ["Profile", "User"]];
   return [
-    panel("Tab bar", 0, 736, W, 116, { fill: C.white, stroke: C.line, radius: 0 }),
+    rule(0, 736, W),
     ...tabs.flatMap(([name, iconName], index) => {
       const x = 24 + index * 115;
       const color = name === active ? C.brand : C.faint;

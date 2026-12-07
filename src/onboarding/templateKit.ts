@@ -156,12 +156,17 @@ export function picture(name: string, src: string, x: number, y: number, width: 
   return make("image", name, x, y, width, height, { src }, { cornerRadius: radius });
 }
 
+/** The geometry and visibility a widget can change at a breakpoint. */
+export interface Layout {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  visible?: boolean;
+}
+
 /** Mobile and tablet layouts for a widget, so the breakpoint switcher shows the page reflowing. */
-export function fluid(
-  item: Widget,
-  mobile: { x?: number; y?: number; width?: number; height?: number },
-  tablet: { x?: number; y?: number; width?: number; height?: number } = {},
-): Widget {
+export function fluid(item: Widget, mobile: Layout, tablet: Layout = {}): Widget {
   return { ...item, overrides: { mobile, tablet } } as Widget;
 }
 

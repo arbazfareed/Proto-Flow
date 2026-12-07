@@ -7,6 +7,7 @@ import { createDashboardProject } from "./templateDashboard";
 import { createLandingProject } from "./templateLanding";
 import { createLoginProject } from "./templateLogin";
 import { createMobileProject } from "./templateMobile";
+import { createResponsiveProject } from "./templateResponsive";
 import { createStorefrontProject } from "./templateStorefront";
 
 export const STARTER_TEMPLATE_IDS = [
@@ -422,70 +423,8 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
         { from: "sent", widget: backToTeam, go: "team" },
       ]);
     }
-    case "responsive-web": {
-      const getStarted = button("Get started", 48, 230, 180);
-      const contactUs = button("Contact us", 48, 490, 180);
-      const featuresBack = quietButton("Back", 252, 490, 120);
-      const send = button("Send message", 48, 300, 340);
-      const contactBack = quietButton("Back", 48, 364, 340);
-      const backHome = button("Back to home", 48, 230, 180);
-      return createStarterFlow(project, "Responsive web", [
-        {
-          key: "home",
-          name: "Responsive web",
-          device: DEFAULT_DEVICE_PRESET,
-          responsive: true,
-          widgets: [
-            text("One design. Every screen.", 48, 72, 900, 60, 38),
-            bodyText("Switch breakpoints to explore your responsive layout.", 48, 152, 720, 40, "#5c6472", 18),
-            getStarted,
-            widget("card", "Flexible content", 48, 320, 420, 240, { label: "Flexible content" }),
-          ],
-        },
-        {
-          key: "features",
-          name: "Features",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Built to adapt", 48, 72, 900, 60, 38),
-            bodyText("Everything resizes with the screen.", 48, 152, 720, 40, "#5c6472", 18),
-            widget("card", "Flexible layout", 48, 230, 380, 220, { label: "Flexible layout", subtitle: "Content flows to fit." }),
-            widget("card", "Smart breakpoints", 452, 230, 380, 220, { label: "Smart breakpoints", subtitle: "Mobile, tablet and desktop." }),
-            contactUs,
-            featuresBack,
-          ],
-        },
-        {
-          key: "contact",
-          name: "Contact",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Say hello", 48, 72, 900, 60, 38),
-            field("Your name", "Alex Morgan", 48, 152, 340),
-            field("Email address", "you@example.com", 48, 226, 340, "email"),
-            send,
-            contactBack,
-          ],
-        },
-        {
-          key: "thanks",
-          name: "Thanks",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Thanks for getting in touch", 48, 72, 900, 60, 38),
-            bodyText("We’ll reply within a day.", 48, 152, 720, 40, "#5c6472", 18),
-            backHome,
-          ],
-        },
-      ], [
-        { from: "home", widget: getStarted, go: "features" },
-        { from: "features", widget: contactUs, go: "contact" },
-        { from: "features", widget: featuresBack, back: true },
-        { from: "contact", widget: send, go: "thanks" },
-        { from: "contact", widget: contactBack, back: true },
-        { from: "thanks", widget: backHome, go: "home" },
-      ]);
-    }
+    case "responsive-web":
+      return createResponsiveProject(project);
     case "login":
       return createLoginProject(project);
     case "storefront":
