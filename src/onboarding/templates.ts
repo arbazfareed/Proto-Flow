@@ -4,6 +4,7 @@ import { createDefaultBreakpoints } from "../project/responsive";
 import { createEmptyProject, parseProject } from "../project/schema";
 import type { Project, Screen, Widget } from "../project/schema";
 import { createDashboardProject } from "./templateDashboard";
+import { createDataTableProject } from "./templateDataTable";
 import { createLandingProject } from "./templateLanding";
 import { createLoginProject } from "./templateLogin";
 import { createMobileProject } from "./templateMobile";
@@ -330,99 +331,8 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
         { from: "terms", widget: understand, back: true },
       ]);
     }
-    case "data-table": {
-      const rowBackground = surface("Member row background", 8, 8, 1264, 56);
-      const rowDivider = widget("rectangle", "Member row divider", 8, 71, 1264, 1, {
-        label: "Member row divider",
-      }, { fill: "#343743", fillOpacity: 1, stroke: null, strokeWidth: 0 });
-      const row = widget("text", "Member name", 22, 16, 380, 28, {
-        text: "{{item.name}}",
-        fontFamily: "Arial",
-        fontSize: 16,
-        fontWeight: "bold",
-        align: "left",
-        lineHeight: 1.2,
-      });
-      const role = widget("text", "Member role", 420, 16, 380, 28, {
-        text: "{{item.role}}",
-        fontFamily: "Arial",
-        fontSize: 14,
-        fontWeight: "normal",
-        align: "left",
-        lineHeight: 1.2,
-      });
-      const status = widget("badge", "Member status", 1082, 15, 150, 30, {
-        label: "{{item.status}}",
-        color: "#f2f1f8",
-      }, { fill: "#33445f", fillOpacity: 1, stroke: "#445a79", strokeWidth: 1, cornerRadius: 10 });
-      const repeater = widget("repeater", "Team members", 80, 268, 1280, 216, {
-        label: "Team members",
-        rowTemplate: { widgets: [rowBackground, row, role, status, rowDivider] },
-        dataset: [
-          { name: "Alex Morgan", role: "Product designer", status: "Active" },
-          { name: "Sam Rivera", role: "Frontend engineer", status: "Active" },
-          { name: "Taylor Kim", role: "Product manager", status: "Invited" },
-        ],
-        layout: "vertical",
-        gap: 0,
-        rowHeight: 72,
-        itemBinding: {},
-      });
-      const invite = button("Invite member", 1204, 152, 156);
-      const send = button("Send invite", 80, 384, 200);
-      const cancel = quietButton("Cancel", 300, 384, 140);
-      const backToTeam = button("Back to team", 80, 152, 180);
-      return createStarterFlow(project, "Data table", [
-        {
-          key: "team",
-          name: "Data table",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Team", 80, 48, 500, 42, 28),
-            bodyText("Manage access and keep your workspace in sync.", 80, 94, 590, 28),
-            widget("search", "Search team members", 80, 152, 410, 46, {
-              label: "Search members",
-              placeholder: "Search by name or role",
-            }),
-            invite,
-            surface("Table header", 80, 216, 1280, 52, "#292b36"),
-            bodyText("NAME", 102, 232, 380, 20, "#9098a9"),
-            bodyText("ROLE", 500, 232, 380, 20, "#9098a9"),
-            bodyText("STATUS", 1162, 232, 150, 20, "#9098a9"),
-            repeater,
-          ],
-        },
-        {
-          key: "invite",
-          name: "Invite member",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Invite a member", 80, 48, 500, 42, 28),
-            bodyText("They’ll get an email with a link to join your workspace.", 80, 94, 590, 28),
-            field("Full name", "Jordan Lee", 80, 152, 420),
-            field("Work email", "jordan@company.com", 80, 226, 420, "email"),
-            field("Role", "e.g. Product designer", 80, 300, 420),
-            send,
-            cancel,
-          ],
-        },
-        {
-          key: "sent",
-          name: "Invite sent",
-          device: DEFAULT_DEVICE_PRESET,
-          widgets: [
-            text("Invitation sent", 80, 48, 500, 42, 28),
-            bodyText("They’ll show as Invited until they join.", 80, 94, 590, 28),
-            backToTeam,
-          ],
-        },
-      ], [
-        { from: "team", widget: invite, go: "invite" },
-        { from: "invite", widget: send, go: "sent" },
-        { from: "invite", widget: cancel, back: true },
-        { from: "sent", widget: backToTeam, go: "team" },
-      ]);
-    }
+    case "data-table":
+      return createDataTableProject(project);
     case "responsive-web":
       return createResponsiveProject(project);
     case "login":
