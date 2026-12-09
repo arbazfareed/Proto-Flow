@@ -2565,7 +2565,122 @@ function DataElementShape({ widget, fill, stroke, strokeWidth }: ShapeComponentP
   );
 }
 
+/** One thing to draw inside a repeater row: some text, or a box (a badge, a divider) that may carry text. */
+export type RepeaterPart = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text?: string;
+  fontSize: number;
+  bold: boolean;
+  align: string;
+  /** The text colour. */
+  ink: string;
+  /** Set for a box; unset for plain text. */
+  fill?: string;
+  stroke?: string;
+  radius: number;
+};
+
+const ITEM_FIELD = /\{\{\s*item\.(\w+)\s*\}\}/g;
+const fillOf = (style: Record<string, unknown>): string | undefined => (typeof style.fill === "string" ? style.fill : undefined);
+
+/**
+ * The rows of a repeater as the preview shows them: each row of the data, drawn with the row template's
+ * text, badges and dividers, with {{item.field}} filled in. Null when there is no template to draw, so the
+ * canvas keeps the sample placeholder.
+ */
+export function readRepeaterRows(
+  props: Record<string, unknown>,
+  height: number,
+): { rowHeight: number; gap: number; rows: RepeaterPart[][] } | null {
+  const template = props.rowTemplate as { widgets?: unknown } | undefined;
+  const dataset = Array.isArray(props.dataset) ? props.dataset : [];
+  const widgets = Array.isArray(template?.widgets) ? (template.widgets as Array<Record<string, unknown>>) : [];
+  if (widgets.length === 0 || dataset.length === 0) return null;
+  if (props.layout !== undefined && props.layout !== "vertical") return null;
+  const rowHeight = typeof props.rowHeight === "number" && props.rowHeight >= 16 ? props.rowHeight : 56;
+  const gap = typeof props.gap === "number" && props.gap >= 0 ? props.gap : 0;
+  const visible = Math.max(1, Math.floor((height + gap) / (rowHeight + gap)));
+  const rows = dataset.slice(0, visible).map((record) => {
+    const data = (record && typeof record === "object" ? record : {}) as Record<string, unknown>;
+    const fill = (value: unknown) => String(value ?? "").replace(ITEM_FIELD, (_, key: string) => String(data[key] ?? ""));
+    const parts: RepeaterPart[] = [];
+    for (const item of widgets) {
+      const itemProps = (item.props ?? {}) as Record<string, unknown>;
+      const style = (item.style ?? {}) as Record<string, unknown>;
+      const frame = { x: Number(item.x) || 0, y: Number(item.y) || 0, width: Number(item.width) || 0, height: Number(item.height) || 0 };
+      const type = String(item.type);
+      const fontSize = typeof itemProps.fontSize === "number" ? itemProps.fontSize : 14;
+      const bold = itemProps.fontWeight === "bold" || itemProps.fontStyle === "bold";
+      const align = typeof itemProps.align === "string" ? itemProps.align : "left";
+      if (type === "text" || type === "heading" || type === "link") {
+        parts.push({ ...frame, text: fill(itemProps.text), fontSize, bold, align, ink: fillOf(style) ?? "#20222b", radius: 0 });
+      } else if (type === "badge" || type === "chip" || type === "tag") {
+        const boxFill = fillOf(style) ?? "#e5e7eb";
+        parts.push({
+          ...frame,
+          text: fill(itemProps.label),
+          fontSize: 12,
+          bold: true,
+          align: "center",
+          ink: typeof itemProps.color === "string" ? itemProps.color : readableTextOnFill(boxFill),
+          fill: boxFill,
+          radius: typeof style.cornerRadius === "number" ? style.cornerRadius : 999,
+        });
+      } else if (type === "rectangle") {
+        const boxFill = fillOf(style);
+        if (boxFill) parts.push({ ...frame, fontSize, bold, align, ink: "#20222b", fill: boxFill, radius: typeof style.cornerRadius === "number" ? style.cornerRadius : 0 });
+      }
+    }
+    return parts;
+  });
+  return { rowHeight, gap, rows };
+}
+
+function RepeaterRows({ data }: { data: { rowHeight: number; gap: number; rows: RepeaterPart[][] } }) {
+  return (
+    <Group>
+      {data.rows.map((parts, rowIndex) => (
+        <Group key={rowIndex} y={rowIndex * (data.rowHeight + data.gap)}>
+          {parts.map((part, index) => (
+            <Group key={index} x={part.x} y={part.y}>
+              {part.fill ? <Rect width={part.width} height={part.height} fill={part.fill} cornerRadius={part.radius} perfectDrawEnabled={false} /> : null}
+              {part.text ? (
+                <KonvaText
+                  width={part.width}
+                  height={part.height}
+                  text={part.text}
+                  fontFamily="Arial"
+                  fontSize={part.fontSize}
+                  fontStyle={part.bold ? "bold" : "normal"}
+                  fill={part.ink}
+                  align={part.align}
+                  verticalAlign={part.fill ? "middle" : "top"}
+                  ellipsis
+                  wrap="none"
+                  perfectDrawEnabled={false}
+                />
+              ) : null}
+            </Group>
+          ))}
+        </Group>
+      ))}
+    </Group>
+  );
+}
+
 function RepeaterShape({ widget, fill, stroke, strokeWidth }: ShapeComponentProps) {
+  const drawn = readRepeaterRows(widget.props, widget.height);
+  if (drawn) {
+    return (
+      <Group>
+        <Rect width={widget.width} height={widget.height} fill={fill ?? "#ffffff"} stroke={stroke ?? undefined} strokeWidth={stroke ? strokeWidth : 0} perfectDrawEnabled={false} />
+        <RepeaterRows data={drawn} />
+      </Group>
+    );
+  }
   const rawItems = widget.props.items;
   const items = Array.isArray(rawItems)
     ? rawItems.slice(0, 3).map((item, index) => {
