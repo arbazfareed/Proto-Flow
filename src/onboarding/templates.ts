@@ -123,7 +123,8 @@ function button(label: string, x: number, y: number, width = 150) {
   );
 }
 
-function presetById(id: string): DevicePreset {
+/** Kept for building custom starter flows. The redesigned templates use the same helper from templateKit. */
+export function presetById(id: string): DevicePreset {
   const preset = DEVICE_PRESETS.find((item) => item.id === id);
   if (!preset) throw new Error(`The required starter device "${id}" is unavailable.`);
   return preset;
@@ -211,8 +212,8 @@ function createStarterFlow(
   });
 }
 
-/** A grey button for the second choice on a screen, such as Back or Cancel. */
-function quietButton(label: string, x: number, y: number, width = 150) {
+/** A grey button for the second choice on a screen, such as Back or Cancel. Kept for custom starter flows. */
+export function quietButton(label: string, x: number, y: number, width = 150) {
   return widget(
     "button",
     label,
@@ -225,7 +226,8 @@ function quietButton(label: string, x: number, y: number, width = 150) {
   );
 }
 
-function field(label: string, placeholder: string, x: number, y: number, width: number, type?: string) {
+/** A text input row. Kept for custom starter flows; the redesigned templates use the taller one in templateKit. */
+export function field(label: string, placeholder: string, x: number, y: number, width: number, type?: string) {
   return widget("input", label, x, y, width, 48, { label, placeholder, ...(type ? { type } : {}) });
 }
 
