@@ -73,7 +73,7 @@ describe("onboarding starter projects", () => {
         }),
         expect.objectContaining({
           props: expect.objectContaining({ label: "{{item.status}}" }),
-          style: expect.objectContaining({ fill: "#33445f" }),
+          style: expect.objectContaining({ fill: "#ece7ff" }),
         }),
       ]) },
     });

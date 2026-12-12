@@ -6,7 +6,9 @@ test("first launch finishes privacy and all five onboarding steps", async ({ pag
   await page.goto("/");
   await finishFirstLaunch(page);
 
-  await expect(page.getByText("One design. Every screen.")).toBeVisible();
+  await expect(page.getByRole("treeitem").filter({
+    hasText: "Design that adapts to every screen.",
+  })).toBeVisible();
   await expect(page.getByLabel("Active breakpoint")).toBeVisible();
   await expect(page.getByText("All changes saved")).toBeVisible();
 

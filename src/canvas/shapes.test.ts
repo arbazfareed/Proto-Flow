@@ -7,7 +7,7 @@ import {
   getShapeDefinition,
   measureTextBounds,
   MAX_WIDGET_TEXT_LENGTH,
-  SHAPE_TOOLS, readTableData } from "./shapes";
+  SHAPE_TOOLS, readRepeaterRows, readTableData } from "./shapes";
 
 describe("canvas shape registry", () => {
   it("registers each creation tool and its expected defaults", () => {
@@ -298,5 +298,52 @@ describe("readTableData (the canvas draws a table's own data)", () => {
     });
     expect(data?.columns).toEqual(["A", "B", "C", "D", "E", "F", "G", "H"]);
     expect(data?.rows).toEqual([{ A: 1 }, { B: 2 }]);
+  });
+});
+
+describe("readRepeaterRows (the canvas draws a repeater's real rows)", () => {
+  const props = {
+    rowHeight: 72,
+    gap: 0,
+    layout: "vertical",
+    dataset: [{ name: "Alex", status: "Active" }, { name: "Sam", status: "Invited" }, { name: "Taylor", status: "Invited" }],
+    rowTemplate: {
+      widgets: [
+        { type: "text", x: 20, y: 16, width: 300, height: 28, props: { text: "{{item.name}}", fontSize: 16, fontWeight: "bold" }, style: { fill: "#111111" } },
+        { type: "badge", x: 400, y: 15, width: 100, height: 30, props: { label: "{{item.status}}", color: "#4f36b3" }, style: { fill: "#ece7ff", cornerRadius: 10 } },
+        { type: "rectangle", x: 0, y: 71, width: 600, height: 1, props: {}, style: { fill: "#e6e3f0" } },
+        { type: "avatar", x: 0, y: 0, width: 40, height: 40, props: {}, style: {} },
+      ],
+    },
+  };
+
+  it("fills each row from its record and keeps text, badges and dividers", () => {
+    const drawn = readRepeaterRows(props, 216);
+    expect(drawn?.rowHeight).toBe(72);
+    expect(drawn?.rows).toHaveLength(3);
+    const [name, badge, divider, ...rest] = drawn!.rows[1];
+    expect(name).toMatchObject({ text: "Sam", fontSize: 16, bold: true, ink: "#111111", x: 20, y: 16 });
+    expect(badge).toMatchObject({ text: "Invited", fill: "#ece7ff", ink: "#4f36b3", radius: 10, align: "center" });
+    expect(divider).toMatchObject({ fill: "#e6e3f0", height: 1 });
+    // Elements it cannot draw (here an avatar) are left out instead of breaking the row.
+    expect(rest).toEqual([]);
+  });
+
+  it("shows only the rows that fit the repeater's height", () => {
+    expect(readRepeaterRows(props, 150)?.rows).toHaveLength(2);
+    expect(readRepeaterRows(props, 20)?.rows).toHaveLength(1);
+  });
+
+  it("returns null when there is no template or no data, so the sample placeholder stays", () => {
+    expect(readRepeaterRows({ ...props, dataset: [] }, 216)).toBeNull();
+    expect(readRepeaterRows({ ...props, rowTemplate: { widgets: [] } }, 216)).toBeNull();
+    expect(readRepeaterRows({}, 216)).toBeNull();
+    expect(readRepeaterRows({ ...props, layout: "grid" }, 216)).toBeNull();
+  });
+
+  it("uses empty text for a missing field and a safe default for a missing record", () => {
+    const drawn = readRepeaterRows({ ...props, dataset: [{ name: "Only a name" }, null] }, 216);
+    expect(drawn?.rows[0][1]).toMatchObject({ text: "" });
+    expect(drawn?.rows[1][0]).toMatchObject({ text: "" });
   });
 });

@@ -284,15 +284,33 @@ export async function readImageUrl(value: string): Promise<ImportedImage> {
   return readImageFile(new File([blob], name, { type: fileType }));
 }
 
+/**
+ * Decodes an image data: URL into its type and bytes. Both forms are valid: the base64 form
+ * (data:image/png;base64,...) and the plain form that inline SVG pictures use
+ * (data:image/svg+xml;utf8,%3Csvg...), whose text is percent-encoded. The starter templates draw their
+ * pictures in the plain form, which the offline export used to refuse as "not embedded".
+ */
+export function decodeImageDataUrl(src: string): { mime: string; bytes: Uint8Array } {
+  const match = /^data:(image\/[a-z0-9.+-]+)((?:;[^;,]*)*),([\s\S]*)$/i.exec(src);
+  if (!match) throw new Error("The image data is not a supported data URL.");
+  const [, mime, parameters, payload] = match;
+  if (/;base64$/i.test(parameters)) {
+    const binary = atob(payload);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return { mime: mime.toLowerCase(), bytes };
+  }
+  let text = payload;
+  try {
+    text = decodeURIComponent(payload);
+  } catch {
+    // Browsers also accept plain text with a stray percent sign; use it as written.
+  }
+  return { mime: mime.toLowerCase(), bytes: new TextEncoder().encode(text) };
+}
+
 export function imageDataToBytes(src: string): Uint8Array {
-  const separator = src.indexOf(",");
-  if (!src.startsWith("data:image/") || separator < 0) {
-    throw new Error("The image data is not a supported data URL.");
-  }
-  const binary = atob(src.slice(separator + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
+  return decodeImageDataUrl(src).bytes;
 }
