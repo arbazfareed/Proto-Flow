@@ -204,3 +204,54 @@ test("PF-T805 maps a date input to Calendar and selects its imported layer", asy
   await expect(dateRow).toHaveAttribute("aria-selected", "true");
   await expect(dateRow.locator(".layer-select")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("PF-T810 imports multiple HTML pages as screens and links imported navigation", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  const htmlEditor = page.getByRole("textbox", { name: "HTML code" });
+  const homePage = `<!doctype html><html><head><title>Home</title></head><body>
+    <main><h1>Home page</h1><a href="about.html">Read about</a></main>
+  </body></html>`;
+  await htmlEditor.fill(homePage);
+  await page.getByRole("button", { name: "Add Page" }).click();
+  await expect(page.getByRole("textbox", { name: "Imported page name" })).toHaveValue("Page 2");
+  await expect(page.getByRole("textbox", { name: "Imported page path" })).toHaveValue("page-2.html");
+  await page.getByRole("textbox", { name: "Imported page name" }).fill("About");
+  await page.getByRole("textbox", { name: "Imported page path" }).fill("about.html");
+  await htmlEditor.fill(
+    '<!doctype html><html><head><title>About</title></head><body><main><h1>About page</h1><a href="index.html">Back home</a></main></body></html>',
+  );
+  await page.getByRole("tab", { name: /Page 1: Home/ }).click();
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await page.getByRole("textbox", { name: "CSS code" }).fill("h1 { color: #123456; }");
+  await page.getByRole("tab", { name: /Page 2: About/ }).click();
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await expect(page.getByRole("textbox", { name: "CSS code" })).toHaveValue("");
+  await page.getByRole("tab", { name: "HTML" }).click();
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(dialog).not.toBeVisible();
+
+  const screens = page.getByRole("listbox", { name: "Screens" });
+  await expect(screens.getByRole("option", { name: /Home/ })).toBeVisible();
+  await expect(screens.getByRole("option", { name: /About/ })).toBeVisible();
+  await screens.getByRole("option", { name: /Home/ }).click();
+
+  const layerSearch = page.getByRole("searchbox", { name: "Search layers" });
+  await layerSearch.fill("Read about");
+  const linkRow = page.locator(".layer-row").filter({
+    has: page.locator(".layer-name", { hasText: "Read about" }),
+  });
+  await expect(linkRow).toBeVisible();
+  await linkRow.locator(".layer-select").click();
+  await page.getByRole("tab", { name: "Interactions" }).click();
+  await expect(page.getByRole("combobox", { name: "Action type" })).toHaveValue("navigate");
+  await expect(page.getByRole("combobox", { name: "Action target" }).locator("option:checked"))
+    .toHaveText("About");
+
+  await page.getByRole("button", { name: "Import Code" }).click();
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(screens.getByRole("option", { name: /Home/ })).toHaveCount(1);
+  await expect(screens.getByRole("option", { name: /About/ })).toHaveCount(1);
+});

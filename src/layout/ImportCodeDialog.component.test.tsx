@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/render";
 import { ImportCodeDialog, compileSandboxDocument } from "./ImportCodeDialog";
+import type { ImportedCodePageRender } from "./ImportCodeDialog";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -55,6 +56,69 @@ describe("ImportCodeDialog", () => {
       css: "h1 { color: red; }",
     }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("keeps each page's code separate and submits all pages for multi-page import", async () => {
+    const onRenderPages = vi.fn((_pages: ImportedCodePageRender[]) => {});
+    const onRenderOnCanvas = vi.fn();
+    renderWithProviders(
+      <ImportCodeDialog
+        screens={[]}
+        sourceScreenId="source"
+        onClose={vi.fn()}
+        onRenderOnCanvas={onRenderOnCanvas}
+        onRenderPages={onRenderPages}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "HTML code" }), {
+      target: { value: '<main><h1>Home</h1><a href="about.html">About</a></main>' },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "CSS" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "CSS code" }), {
+      target: { value: ".home { color: red; }" },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "JS" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "JS code" }), {
+      target: { value: 'document.body.dataset.page = "home";' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Page" }));
+    expect(screen.getByRole("textbox", { name: "Imported page path" })).toHaveValue("page-2.html");
+    fireEvent.change(screen.getByRole("textbox", { name: "HTML code" }), {
+      target: { value: "<main><h1>About</h1></main>" },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "CSS" }));
+    expect(screen.getByRole("textbox", { name: "CSS code" })).toHaveValue("");
+    fireEvent.change(screen.getByRole("textbox", { name: "CSS code" }), {
+      target: { value: ".about { color: blue; }" },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "JS" }));
+    expect(screen.getByRole("textbox", { name: "JS code" })).toHaveValue("");
+    fireEvent.change(screen.getByRole("textbox", { name: "JS code" }), {
+      target: { value: 'document.body.dataset.page = "about";' },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Render on Canvas" }));
+    await waitFor(() => expect(onRenderPages).toHaveBeenCalledOnce());
+    const [pages] = onRenderPages.mock.calls[0];
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toMatchObject({
+      page: { path: "index.html" },
+      code: {
+        html: '<main><h1>Home</h1><a href="about.html">About</a></main>',
+        css: ".home { color: red; }",
+      },
+      sourceCode: { javascript: 'document.body.dataset.page = "home";' },
+    });
+    expect(pages[1]).toMatchObject({
+      page: { path: "page-2.html" },
+      code: {
+        html: "<main><h1>About</h1></main>",
+        css: ".about { color: blue; }",
+      },
+      sourceCode: { javascript: 'document.body.dataset.page = "about";' },
+    });
+    expect(onRenderOnCanvas).not.toHaveBeenCalled();
   });
 
   it("extracts embedded document CSS and JavaScript for the sandbox preview", async () => {

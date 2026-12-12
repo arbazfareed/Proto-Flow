@@ -37,7 +37,11 @@ import { RestoreModal } from "./layout/RestoreModal";
 import { UnsavedChangesDialog } from "./layout/UnsavedChangesDialog";
 import { measureImportedLayout } from "./project/htmlLayoutMeasure";
 import { UpdateToast } from "./layout/UpdateToast";
-import type { ImportedCode } from "./layout/ImportCodeDialog";
+import type {
+  ImportedCode,
+  ImportedCodePage,
+  ImportedCodePageRender,
+} from "./layout/ImportCodeDialog";
 import { findRequiredIcons, importHtmlToWidgets } from "./project/htmlImport";
 import {
   getImportedHtmlGeometryUpdates,
@@ -94,6 +98,10 @@ import {
   type ImportedTextStyleToken,
 } from "./project/importedDesignTokens";
 import { createInteractionRule } from "./project/interactions";
+import {
+  findImportedPageNavigationLinks,
+  validateImportedPagePaths,
+} from "./project/importedPageLinks";
 import type { ImportedDomInteractionBinding } from "./project/importedDomInspector";
 import type { ImportedJsListenerSuggestion } from "./project/importedJsEvents";
 import {
@@ -131,6 +139,8 @@ function AppShell() {
   const [htmlExportOpen, setHtmlExportOpen] = useState(false);
   const [importCodeOpen, setImportCodeOpen] = useState(false);
   const [importCodeDraft, setImportCodeDraft] = useState<ImportedCode | null>(null);
+  const [importCodePagesDraft, setImportCodePagesDraft] =
+    useState<ImportedCodePage[] | null>(null);
   const [importCodeGroup, setImportCodeGroup] = useState<{ id: string; screenId: string } | null>(null);
   const syncingImportedCodeRef = useRef(false);
   const [importedDesignTokens, setImportedDesignTokens] = useState<ImportedDesignTokens>(
@@ -164,6 +174,9 @@ function AppShell() {
 
   useEffect(() => {
     setImportedDesignTokens(EMPTY_IMPORTED_DESIGN_TOKENS);
+    setImportCodeDraft(null);
+    setImportCodePagesDraft(null);
+    setImportCodeGroup(null);
   }, [currentProject.id]);
 
   useEffect(() => {
@@ -185,6 +198,12 @@ function AppShell() {
       setImportCodeDraft((draft) => draft
         ? { ...draft, html: updateImportedHtmlGeometry(draft.html, geometryUpdates) }
         : draft);
+      setImportCodePagesDraft((pages) => pages?.length === 1
+        ? pages.map((page) => ({
+            ...page,
+            html: updateImportedHtmlGeometry(page.html, geometryUpdates),
+          }))
+        : pages);
     });
   }, [importCodeGroup]);
 
@@ -1194,6 +1213,212 @@ function AppShell() {
     }
   }, [importCodeGroup, notify, unlockedElementTools]);
 
+  const renderImportedPages = useCallback(async (pages: ImportedCodePageRender[]) => {
+    if (pages.length < 2) throw new Error("Import at least two pages to use multi-page import.");
+    validateImportedPagePaths(pages.map(({ page }) => page));
+    const initialState = useStore.getState();
+    const pageLinks = findImportedPageNavigationLinks(pages.map(({ page }) => page));
+    const defaultDevice = toScreenDevice(DEFAULT_DEVICE_PRESET);
+    const existingScreens = new Map(pages.map(({ page }) => [
+      page.id,
+      initialState.project.screens.find((screen) =>
+        screen.widgets.some((widget) =>
+          widget.props.importedPageId === page.id ||
+          widget.props.importedPagePath === page.path,
+        ),
+      ),
+    ]));
+    const screenIds = new Map(pages.map(({ page }) => [
+      page.id,
+      existingScreens.get(page.id)?.id ?? crypto.randomUUID(),
+    ]));
+    const importedScreens: Screen[] = [];
+    const toolsToUnlock = new Set<ShapeTool>();
+    let navigationRuleCount = 0;
+    let convertedListenerCount = 0;
+
+    for (const [pageIndex, pageData] of pages.entries()) {
+      const { page, code } = pageData;
+      const screenId = screenIds.get(page.id);
+      if (!screenId) throw new Error(`Could not allocate a screen for "${page.name}".`);
+      const existingScreen = existingScreens.get(page.id);
+      const device = existingScreen?.device ?? defaultDevice;
+      const breakpoints = existingScreen
+        ? getScreenBreakpoints(existingScreen)
+        : createDefaultBreakpoints(device.width, device.height);
+      const layouts = await measureImportedLayout(code.html, code.css, [
+        device.width,
+        ...breakpoints.map((breakpoint) => breakpoint.width),
+      ]);
+      const importedCodeId = crypto.randomUUID();
+      const parsedWidgets = importHtmlToWidgets(
+        code.html,
+        code.css,
+        device.width,
+        0,
+        breakpoints,
+        layouts,
+      );
+      const previousImportedWidgets = existingScreen?.widgets.filter((widget) =>
+        widget.props.importedPageId === page.id ||
+        widget.props.importedPagePath === page.path,
+      ) ?? [];
+      const previousByNodeId = new Map(previousImportedWidgets.flatMap((widget) =>
+        typeof widget.props.importedNodeId === "string"
+          ? [[widget.props.importedNodeId, widget] as const]
+          : [],
+      ));
+      const mappedIds = new Map(parsedWidgets.map((widget) => [
+        widget.id,
+        previousByNodeId.get(String(widget.props.importedNodeId))?.id ?? widget.id,
+      ]));
+      const importedWidgets: Widget[] = parsedWidgets.map((widget) => {
+        const existing = previousByNodeId.get(String(widget.props.importedNodeId));
+        return {
+          ...widget,
+          id: existing?.id ?? widget.id,
+          groupId: widget.groupId ? mappedIds.get(widget.groupId) ?? widget.groupId : undefined,
+          props: {
+            ...widget.props,
+            importedCodeId,
+            importedPageId: page.id,
+            importedPagePath: page.path,
+          },
+        };
+      });
+      const retainedWidgets = existingScreen?.widgets.filter((widget) =>
+        !previousImportedWidgets.some((previous) => previous.id === widget.id),
+      ) ?? [];
+      const firstZIndex = previousImportedWidgets.length > 0
+        ? Math.min(...previousImportedWidgets.map((widget) => widget.zIndex))
+        : retainedWidgets.reduce((highest, widget) => Math.max(highest, widget.zIndex), -1) + 1;
+      const orderedImportedWidgets = importedWidgets.map((widget, index) => ({
+        ...widget,
+        zIndex: firstZIndex + index,
+      }));
+      const interactionRules: ReturnType<typeof createInteractionRule>[] = [];
+
+      if (pageData.interactionBinding) {
+        const widget = orderedImportedWidgets.find(
+          (candidate) =>
+            candidate.props.importedNodeId === pageData.interactionBinding?.nodeId,
+        );
+        if (!widget) {
+          throw new Error("The inspected DOM element could not be matched to an imported canvas element.");
+        }
+        if (!initialState.project.screens.some((screen) =>
+          screen.id === pageData.interactionBinding?.targetScreenId,
+        )) {
+          throw new Error("Choose an existing destination screen for the imported interaction.");
+        }
+        const rule = createInteractionRule(widget);
+        rule.importedCodeId = importedCodeId;
+        rule.actions[0] = {
+          type: "navigate",
+          target: pageData.interactionBinding.targetScreenId,
+        };
+        interactionRules.push(rule);
+      }
+
+      for (const listener of pageData.javascriptListeners) {
+        const widget = orderedImportedWidgets.find(
+          (candidate) => candidate.props.importedNodeId === listener.nodeId,
+        );
+        if (!widget) {
+          throw new Error(`JavaScript listener target ${listener.selector} could not be matched to an imported canvas element.`);
+        }
+        if (listener.textValue === undefined) {
+          throw new Error(`JavaScript listener on ${listener.selector} has no supported text update to convert.`);
+        }
+        const rule = createInteractionRule(widget);
+        rule.importedCodeId = importedCodeId;
+        rule.event = listener.protoFlowEvent;
+        rule.actions[0] = {
+          type: "setWidgetText",
+          target: widget.id,
+          value: listener.textValue,
+        };
+        interactionRules.push(rule);
+        convertedListenerCount += 1;
+      }
+
+      for (const link of pageLinks.filter((candidate) => candidate.sourcePageId === page.id)) {
+        const widget = orderedImportedWidgets.find(
+          (candidate) => candidate.props.importedNodeId === link.nodeId,
+        );
+        const target = screenIds.get(link.targetPageId);
+        if (!widget || !target) {
+          throw new Error(`An imported link on "${page.name}" could not be matched to its destination page.`);
+        }
+        const rule = createInteractionRule(widget);
+        rule.importedCodeId = importedCodeId;
+        rule.actions[0] = { type: "navigate", target };
+        interactionRules.push(rule);
+        navigationRuleCount += 1;
+      }
+
+      for (const tool of getImportedElementTools(findRequiredIcons(code.html).requiredIcons)) {
+        toolsToUnlock.add(tool);
+      }
+      const screen: Screen = {
+        ...(existingScreen ?? {}),
+        id: screenId,
+        name: page.name.trim() || `Page ${pageIndex + 1}`,
+        device,
+        inputMode: existingScreen?.inputMode ?? inferScreenInputMode(device),
+        breakpoints: expandBreakpointsForWidgets(
+          breakpoints,
+          [...retainedWidgets, ...orderedImportedWidgets],
+        ),
+        widgets: [...retainedWidgets, ...orderedImportedWidgets],
+        interactionRules: [
+          ...(existingScreen?.interactionRules.filter((rule) =>
+            !previousImportedWidgets.some((widget) =>
+              widget.props.importedCodeId === rule.importedCodeId,
+            ) &&
+            (!rule.widgetId ||
+              !previousImportedWidgets.some((widget) => widget.id === rule.widgetId) ||
+              orderedImportedWidgets.some((widget) => widget.id === rule.widgetId)),
+          ) ?? []),
+          ...interactionRules,
+        ],
+      };
+      importedScreens.push(screen);
+    }
+
+    const state = useStore.getState();
+    if (state.project.id !== initialState.project.id) {
+      throw new Error("The active project changed before the pages could be imported. Please try again.");
+    }
+    const importedScreensById = new Map(importedScreens.map((screen) => [screen.id, screen]));
+    const existingScreenIds = new Set(state.project.screens.map((screen) => screen.id));
+    const nextScreens = [
+      ...state.project.screens.map((screen) => importedScreensById.get(screen.id) ?? screen),
+      ...importedScreens.filter((screen) => !existingScreenIds.has(screen.id)),
+    ];
+    state.setProject({
+      ...state.project,
+      updatedAt: new Date().toISOString(),
+      screens: nextScreens,
+      startScreenId: importedScreens[0].id,
+    });
+    state.setActiveScreen(importedScreens[0].id);
+    state.select(importedScreens[0].widgets.map((widget) => widget.id));
+    setImportCodeGroup(null);
+    setImportCodeDraft(null);
+    setImportCodePagesDraft(pages.map(({ page }) => page));
+    setImportedDesignTokens(pages[0].tokens);
+    setUnlockedElementTools((current) => [
+      ...new Set([...current, ...toolsToUnlock]),
+    ]);
+
+    const linkMessage = `Created ${navigationRuleCount} page navigation ${navigationRuleCount === 1 ? "rule" : "rules"}.`;
+    const listenerMessage = convertedListenerCount > 0
+      ? `Converted ${convertedListenerCount} JavaScript ${convertedListenerCount === 1 ? "listener" : "listeners"}.`
+      : "";
+    notify(`Imported ${importedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`);
+  }, [notify]);
+
   const openImportCode = useCallback(() => {
     const screenId = useStore.getState().getActiveScreenId();
     if (importCodeGroup && importCodeGroup.screenId !== screenId) {
@@ -1411,11 +1636,14 @@ function AppShell() {
         <Suspense fallback={null}>
           <ImportCodeDialog
             initialCode={importCodeDraft}
+            initialPages={importCodePagesDraft}
             screens={currentProject.screens.map(({ id, name }) => ({ id, name }))}
             sourceScreenId={useStore.getState().getActiveScreenId()}
             onDraftChange={setImportCodeDraft}
+            onPagesDraftChange={setImportCodePagesDraft}
             onClose={() => setImportCodeOpen(false)}
             onRenderOnCanvas={renderImportedCode}
+            onRenderPages={renderImportedPages}
           />
         </Suspense>
       )}

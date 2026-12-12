@@ -48,6 +48,7 @@ function cssLineHeightRatio(value: string | undefined, fontSize: number): number
 
 export interface ImportedHtmlAst {
   nodes: ImportedHtmlNode[];
+  links: Array<{ nodeId: string; href: string }>;
   requiredIcons: string[];
   truncated: boolean;
 }
@@ -287,6 +288,7 @@ function importedElementName(element: Element): string {
   return (
     element.id.trim() ||
     element.classList.item(0) ||
+    (element.tagName.toUpperCase() === "A" ? normalizedText(element) : "") ||
     element.tagName.toLowerCase()
   ).slice(0, 120);
 }
@@ -1192,6 +1194,7 @@ export function parseHtmlToAst(html: string, css: string): ImportedHtmlAst {
   const { body } = parseImportedHtmlDocument(extracted.html);
   const rules = parseCssRules(extracted.css);
   const nodes: ImportedHtmlNode[] = [];
+  const links: ImportedHtmlAst["links"] = [];
   const requiredIcons = new Set<string>();
   let truncated = false;
 
@@ -1214,6 +1217,10 @@ export function parseHtmlToAst(html: string, css: string): ImportedHtmlAst {
       suggestedIcon: icon,
       textContent: normalizedText(element),
     });
+    if (element.tagName.toUpperCase() === "A") {
+      const href = element.getAttribute("href")?.trim();
+      if (href) links.push({ nodeId: id, href });
+    }
     requiredIcons.add(icon);
     for (const [index, child] of Array.from(element.children).entries()) {
       collect(child, id, `${sourceKey}.${index}`);
@@ -1223,7 +1230,7 @@ export function parseHtmlToAst(html: string, css: string): ImportedHtmlAst {
   for (const [index, child] of Array.from(body.children).entries()) {
     collect(child, null, `body.${index}`);
   }
-  return { nodes, requiredIcons: [...requiredIcons], truncated };
+  return { nodes, links, requiredIcons: [...requiredIcons], truncated };
 }
 
 export function findRequiredIcons(html: string): Pick<ImportedHtmlAst, "requiredIcons" | "truncated"> {

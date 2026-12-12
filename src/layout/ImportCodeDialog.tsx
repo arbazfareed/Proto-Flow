@@ -35,12 +35,29 @@ export interface ImportedCode {
   javascript: string;
 }
 
+export interface ImportedCodePage extends ImportedCode {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export interface ImportedCodePageRender {
+  page: ImportedCodePage;
+  code: Pick<ImportedCode, "html" | "css">;
+  tokens: ImportedDesignTokens;
+  interactionBinding: ImportedDomInteractionBinding | null;
+  javascriptListeners: ImportedJsListenerSuggestion[];
+  sourceCode: ImportedCode;
+}
+
 interface ImportCodeDialogProps {
   initialCode?: ImportedCode | null;
+  initialPages?: ImportedCodePage[] | null;
   screens: Array<{ id: string; name: string }>;
   sourceScreenId: string;
   onClose: () => void;
   onDraftChange?: (code: ImportedCode) => void;
+  onPagesDraftChange?: (pages: ImportedCodePage[]) => void;
   onRenderOnCanvas: (
     code: Pick<ImportedCode, "html" | "css">,
     tokens: ImportedDesignTokens,
@@ -48,6 +65,7 @@ interface ImportCodeDialogProps {
     javascriptListeners: ImportedJsListenerSuggestion[],
     sourceCode: ImportedCode,
   ) => void | Promise<void>;
+  onRenderPages?: (pages: ImportedCodePageRender[]) => void | Promise<void>;
 }
 
 const INITIAL_HTML = `<main class="card">
@@ -82,6 +100,24 @@ button {
 const INITIAL_JS = `document.querySelector("#demo-button")?.addEventListener("click", (event) => {
   event.currentTarget.textContent = "It works!";
 });`;
+
+function getDocumentTitle(html: string): string {
+  if (typeof DOMParser === "undefined") return "";
+  return new DOMParser().parseFromString(html, "text/html").title.trim().slice(0, 120);
+}
+
+function createImportedPage(index: number, code?: ImportedCode): ImportedCodePage {
+  const defaultName = `Page ${index}`;
+  const title = code ? getDocumentTitle(code.html) : "";
+  return {
+    id: crypto.randomUUID(),
+    name: title || defaultName,
+    path: index === 1 ? "index.html" : `page-${index}.html`,
+    html: code?.html ?? `<main><h1>${defaultName}</h1></main>`,
+    css: code?.css ?? (index === 1 ? INITIAL_CSS : ""),
+    javascript: code?.javascript ?? (index === 1 ? INITIAL_JS : ""),
+  };
+}
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
@@ -142,29 +178,62 @@ return {
 
 export function ImportCodeDialog({
   initialCode,
+  initialPages,
   screens,
   sourceScreenId,
   onClose,
   onDraftChange,
+  onPagesDraftChange,
   onRenderOnCanvas,
+  onRenderPages,
 }: ImportCodeDialogProps) {
+  const [pages, setPages] = useState<ImportedCodePage[]>(() =>
+    initialPages?.length
+      ? initialPages
+      : [createImportedPage(1, initialCode ?? {
+          html: INITIAL_HTML,
+          css: INITIAL_CSS,
+          javascript: INITIAL_JS,
+        })],
+  );
+  const [activePageId, setActivePageId] = useState(pages[0].id);
+  const activePage = pages.find((page) => page.id === activePageId) ?? pages[0];
   const [activeTab, setActiveTab] = useState<"html" | "css" | "js">("html");
-  const [html, setHtml] = useState(initialCode?.html ?? INITIAL_HTML);
-  const [css, setCss] = useState(initialCode?.css ?? INITIAL_CSS);
-  const [javascript, setJavascript] = useState(initialCode?.javascript ?? INITIAL_JS);
+  const [html, setHtml] = useState(activePage.html);
+  const [css, setCss] = useState(activePage.css);
+  const [javascript, setJavascript] = useState(activePage.javascript);
   const [previewDocument, setPreviewDocument] = useState("");
   const [error, setError] = useState("");
   const [rendering, setRendering] = useState(false);
   const previewNonce = useMemo(() => crypto.randomUUID(), []);
-  const [designTokens, setDesignTokens] = useState<ImportedDesignTokens>({
-    colors: [],
-    textStyles: [],
-  });
+  const [designTokensByPage, setDesignTokensByPage] =
+    useState<Record<string, ImportedDesignTokens>>({});
+  const designTokens = designTokensByPage[activePageId] ?? { colors: [], textStyles: [] };
+  const setDesignTokens = (tokens: ImportedDesignTokens) => {
+    setDesignTokensByPage((current) => ({ ...current, [activePageId]: tokens }));
+  };
   const [inspectorMode, setInspectorMode] = useState(false);
   const [selectedDomNode, setSelectedDomNode] = useState<ImportedDomSelection | null>(null);
-  const [interactionBinding, setInteractionBinding] =
-    useState<ImportedDomInteractionBinding | null>(null);
-  const [convertedListenerIds, setConvertedListenerIds] = useState<string[]>([]);
+  const [interactionBindings, setInteractionBindings] =
+    useState<Record<string, ImportedDomInteractionBinding>>({});
+  const interactionBinding = interactionBindings[activePageId] ?? null;
+  const setInteractionBinding = (binding: ImportedDomInteractionBinding | null) => {
+    setInteractionBindings((current) => {
+      const next = { ...current };
+      if (binding) next[activePageId] = binding;
+      else delete next[activePageId];
+      return next;
+    });
+  };
+  const [convertedListenerIdsByPage, setConvertedListenerIdsByPage] =
+    useState<Record<string, string[]>>({});
+  const convertedListenerIds = convertedListenerIdsByPage[activePageId] ?? [];
+  const setConvertedListenerIds = (update: (ids: string[]) => string[]) => {
+    setConvertedListenerIdsByPage((current) => ({
+      ...current,
+      [activePageId]: update(current[activePageId] ?? []),
+    }));
+  };
   const [assetBaseUrl, setAssetBaseUrl] = useState("");
   const [assetWarnings, setAssetWarnings] = useState<string[]>([]);
   const [resolvingAssets, setResolvingAssets] = useState(false);
@@ -220,7 +289,7 @@ export function ImportCodeDialog({
     };
     window.addEventListener("message", handlePreviewMessage);
     return () => window.removeEventListener("message", handlePreviewMessage);
-  }, [previewNonce]);
+  }, [activePageId, previewNonce]);
 
   const sendInspectorMode = (enabled: boolean) => {
     previewFrameRef.current?.contentWindow?.postMessage({
@@ -257,17 +326,56 @@ export function ImportCodeDialog({
     setError("");
     setRendering(true);
     try {
-      const sourceCode = { html, css, javascript };
-      onDraftChange?.(sourceCode);
-      await onRenderOnCanvas(
-        { html, css: getExternalCode(html, css, javascript).css },
-        designTokens,
-        interactionBinding,
-        javascriptListenerAnalysis.listeners.filter((listener) =>
-          convertedListenerIds.includes(listener.id),
-        ),
-        sourceCode,
-      );
+      const renderPages = pages.map((page) => {
+        const sourceCode = {
+          html: page.html,
+          css: page.css,
+          javascript: page.javascript,
+        };
+        const externalCode = getExternalCode(
+          sourceCode.html,
+          sourceCode.css,
+          sourceCode.javascript,
+        );
+        const extracted = extractImportedCode(
+          sourceCode.html,
+          externalCode.css,
+          externalCode.javascript,
+        );
+        const listenerAnalysis = analyzeImportedJsListeners(
+          extracted.javascript,
+          extracted.html,
+        );
+        return {
+          page,
+          code: { html: sourceCode.html, css: externalCode.css },
+          tokens: designTokensByPage[page.id] ?? (
+            page.id === activePageId ? designTokens : { colors: [], textStyles: [] }
+          ),
+          interactionBinding: interactionBindings[page.id] ?? null,
+          javascriptListeners: listenerAnalysis.listeners.filter((listener) =>
+            (convertedListenerIdsByPage[page.id] ?? []).includes(listener.id),
+          ),
+          sourceCode,
+        };
+      });
+      onPagesDraftChange?.(pages);
+      if (renderPages.length > 1) {
+        if (!onRenderPages) {
+          throw new Error("Multi-page import is not available in this workspace.");
+        }
+        await onRenderPages(renderPages);
+      } else {
+        const [page] = renderPages;
+        onDraftChange?.(page.sourceCode);
+        await onRenderOnCanvas(
+          page.code,
+          page.tokens,
+          page.interactionBinding,
+          page.javascriptListeners,
+          page.sourceCode,
+        );
+      }
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The code could not be rendered on the canvas.");
@@ -287,6 +395,12 @@ export function ImportCodeDialog({
       setHtml(result.html);
       setCss(result.css);
       setJavascript(result.javascript);
+      updateCurrentPage({
+        ...activePage,
+        html: result.html,
+        css: result.css,
+        javascript: result.javascript,
+      });
       setAssetWarnings(result.warnings.length > 0
         ? result.warnings
         : result.resolvedCount > 0
@@ -297,12 +411,7 @@ export function ImportCodeDialog({
       sendInspectorMode(false);
       setSelectedDomNode(null);
       setInteractionBinding(null);
-      setConvertedListenerIds([]);
-      onDraftChange?.({
-        html: result.html,
-        css: result.css,
-        javascript: result.javascript,
-      });
+      setConvertedListenerIds(() => []);
     } catch (cause) {
       setError(cause instanceof Error
         ? cause.message
@@ -313,6 +422,91 @@ export function ImportCodeDialog({
   };
 
   const currentValue = activeTab === "html" ? html : activeTab === "css" ? css : javascript;
+  const updateCurrentPage = (updatedPage: ImportedCodePage) => {
+    const nextPages = pages.map((page) =>
+      page.id === activePageId ? updatedPage : page,
+    );
+    setPages(nextPages);
+    onDraftChange?.({
+      html: updatedPage.html,
+      css: updatedPage.css,
+      javascript: updatedPage.javascript,
+    });
+    onPagesDraftChange?.(nextPages);
+  };
+
+  const selectPage = (pageId: string) => {
+    const page = pages.find((candidate) => candidate.id === pageId);
+    if (!page || page.id === activePageId) return;
+    setActivePageId(page.id);
+    setHtml(page.html);
+    setCss(page.css);
+    setJavascript(page.javascript);
+    setActiveTab("html");
+    setError("");
+    setAssetWarnings([]);
+    setSelectedDomNode(null);
+    setInspectorMode(false);
+    sendInspectorMode(false);
+  };
+
+  const addPage = () => {
+    let pageNumber = pages.length + 1;
+    while (pages.some((page) =>
+      page.path === `page-${pageNumber}.html` || page.name === `Page ${pageNumber}`,
+    )) pageNumber += 1;
+    const page = createImportedPage(pageNumber);
+    const nextPages = [...pages, page];
+    setPages(nextPages);
+    onPagesDraftChange?.(nextPages);
+    setActivePageId(page.id);
+    setHtml(page.html);
+    setCss(page.css);
+    setJavascript(page.javascript);
+    setActiveTab("html");
+    setDesignTokensByPage((current) => ({
+      ...current,
+      [page.id]: { colors: [], textStyles: [] },
+    }));
+    setSelectedDomNode(null);
+    setInspectorMode(false);
+    setError("");
+    setAssetWarnings([]);
+  };
+
+  const removeActivePage = () => {
+    if (pages.length <= 1) return;
+    const activeIndex = pages.findIndex((page) => page.id === activePageId);
+    const nextPages = pages.filter((page) => page.id !== activePageId);
+    const nextPage = nextPages[Math.max(0, activeIndex - 1)];
+    setPages(nextPages);
+    onPagesDraftChange?.(nextPages);
+    setActivePageId(nextPage.id);
+    setHtml(nextPage.html);
+    setCss(nextPage.css);
+    setJavascript(nextPage.javascript);
+    setActiveTab("html");
+    setDesignTokensByPage((current) => {
+      const next = { ...current };
+      delete next[activePageId];
+      return next;
+    });
+    setInteractionBindings((current) => {
+      const next = { ...current };
+      delete next[activePageId];
+      return next;
+    });
+    setConvertedListenerIdsByPage((current) => {
+      const next = { ...current };
+      delete next[activePageId];
+      return next;
+    });
+    setSelectedDomNode(null);
+    setInspectorMode(false);
+    setError("");
+    setAssetWarnings([]);
+  };
+
   const updateCurrentValue = (value: string) => {
     setAssetWarnings([]);
     setDesignTokens({ colors: [], textStyles: [] });
@@ -320,7 +514,7 @@ export function ImportCodeDialog({
     sendInspectorMode(false);
     setSelectedDomNode(null);
     setInteractionBinding(null);
-    setConvertedListenerIds([]);
+    setConvertedListenerIds(() => []);
     const hasEmbeddedCode = /<!doctype\b|<html(?:\s|>)|<style\b|<script\b/i.test(value);
     const nextCss = activeTab === "html" && hasEmbeddedCode && css === INITIAL_CSS ? "" : css;
     const nextJavascript = activeTab === "html" && hasEmbeddedCode && javascript === INITIAL_JS
@@ -331,6 +525,14 @@ export function ImportCodeDialog({
       css: activeTab === "css" ? value : nextCss,
       javascript: activeTab === "js" ? value : nextJavascript,
     };
+    const documentTitle = activeTab === "html" ? getDocumentTitle(value) : "";
+    updateCurrentPage({
+      ...activePage,
+      ...updated,
+      ...(documentTitle && /^Page \d+$/.test(activePage.name)
+        ? { name: documentTitle }
+        : {}),
+    });
     if (activeTab === "html") setHtml(value);
     else if (activeTab === "css") setCss(value);
     else setJavascript(value);
@@ -338,7 +540,6 @@ export function ImportCodeDialog({
       if (nextCss !== css) setCss(nextCss);
       if (nextJavascript !== javascript) setJavascript(nextJavascript);
     }
-    onDraftChange?.(updated);
   };
 
   return (
@@ -372,6 +573,66 @@ export function ImportCodeDialog({
 
         <div className="import-code-split">
           <section className="import-code-editor" aria-label="Code editor">
+            <div className="import-code-page-toolbar">
+              <div className="import-code-page-tabs" role="tablist" aria-label="Imported pages">
+                {pages.map((page, index) => (
+                  <button
+                    key={page.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={page.id === activePageId}
+                    aria-label={`Page ${index + 1}: ${page.name}`}
+                    title={page.path}
+                    onClick={() => selectPage(page.id)}
+                  >
+                    {page.name}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={addPage}
+                disabled={rendering}
+              >
+                Add Page
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Remove page ${activePage.name}`}
+                title="Remove page"
+                onClick={removeActivePage}
+                disabled={pages.length <= 1 || rendering}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="import-code-page-details">
+              <label>
+                Page name
+                <input
+                  aria-label="Imported page name"
+                  value={activePage.name}
+                  maxLength={120}
+                  onChange={(event) => updateCurrentPage({
+                    ...activePage,
+                    name: event.currentTarget.value,
+                  })}
+                />
+              </label>
+              <label>
+                Page path
+                <input
+                  aria-label="Imported page path"
+                  value={activePage.path}
+                  onChange={(event) => updateCurrentPage({
+                    ...activePage,
+                    path: event.currentTarget.value,
+                  })}
+                />
+              </label>
+            </div>
             <div className="import-code-tabs" role="tablist" aria-label="Code language">
               {(["html", "css", "js"] as const).map((tab) => (
                 <button

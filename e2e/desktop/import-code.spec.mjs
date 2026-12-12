@@ -199,5 +199,56 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await browser.waitUntil(async () =>
       (await getPreviewSource())?.includes("document.body.dataset.ready") ?? false,
     );
+
+    await $("#import-code-tab-html").click();
+    const homePage = `<!doctype html><html><head><title>Home</title></head><body>
+      <main><h1>Home page</h1><a href="about.html">Read about</a></main>
+    </body></html>`;
+    const replaceInputValue = async (selector, value) => {
+      await browser.execute((inputSelector, nextValue) => {
+        const input = document.querySelector(inputSelector);
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error(`Could not find input ${inputSelector}`);
+        }
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        if (!setter) throw new Error("Could not update the page metadata input");
+        setter.call(input, nextValue);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }, selector, value);
+      await browser.waitUntil(async () => (await $(selector).getValue()) === value, {
+        timeout: 5_000,
+        interval: 100,
+      });
+    };
+    await htmlEditor.setValue(homePage);
+    await replaceInputValue('[aria-label="Imported page name"]', "Home");
+    await replaceInputValue('[aria-label="Imported page path"]', "index.html");
+    await $('//button[normalize-space(.)="Add Page"]').click();
+    await replaceInputValue('[aria-label="Imported page name"]', "About");
+    await replaceInputValue('[aria-label="Imported page path"]', "about.html");
+    await $('[aria-label="HTML code"]').setValue(
+      '<!doctype html><html><head><title>About</title></head><body><main><h1>About page</h1><a href="index.html">Back home</a></main></body></html>',
+    );
+    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await dialog.waitForDisplayed({ reverse: true });
+    const screensSection = await $('section[aria-label="Screens"]');
+    await screensSection.scrollIntoView();
+    const homeScreen = await $('//span[contains(@class,"page-item-name") and normalize-space(.)="Home"]');
+    const aboutScreen = await $('//span[contains(@class,"page-item-name") and normalize-space(.)="About"]');
+    await homeScreen.waitForDisplayed();
+    await aboutScreen.waitForDisplayed();
+
+    await $('//div[contains(@class,"page-item")][.//span[contains(@class,"page-item-name") and normalize-space(.)="Home"]]').click();
+    const searchPages = await $('[aria-label="Search layers"]');
+    await searchPages.setValue("Read about");
+    const importedLinkRow = await $('//div[contains(@class,"layer-row")][.//span[contains(@class,"layer-name") and normalize-space(.)="Read about"]]');
+    await importedLinkRow.waitForDisplayed();
+    await importedLinkRow.$(".layer-select").click();
+    await browser.execute(() => {
+      document.getElementById("inspector-interactions-tab")?.click();
+    });
+    const actionTarget = await $('[aria-label="Action target"]');
+    await expect(actionTarget.$("option:checked")).toHaveText("About");
   });
 });
