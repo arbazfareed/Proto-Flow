@@ -44,6 +44,32 @@ describe("local HTML bundle export", () => {
     expect(runtime).toContain('widget.props.richText === true');
   });
 
+  it("exports an inline SVG picture written in the plain data-URL form, as the starter templates draw theirs", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#c026d3"/></svg>';
+    const project = createEmptyProject("Template pictures");
+    project.screens[0].widgets.push({
+      id: crypto.randomUUID(), type: "image", x: 0, y: 0, width: 120, height: 90, rotation: 0, opacity: 1,
+      visible: true, locked: false, zIndex: 1, style: {},
+      props: { src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` },
+    } satisfies Widget);
+
+    const archive = await JSZip.loadAsync(await generateLocalHtmlArchive(project, { includeInteractions: true, includeAssets: true }));
+
+    expect(Object.keys(archive.files)).toContain("assets/image-1.svg");
+    expect(await archive.file("assets/image-1.svg")!.async("text")).toBe(svg);
+  });
+
+  it("still refuses a picture that is only a web address, with a message that says what to do", async () => {
+    const project = createEmptyProject("Web picture");
+    project.screens[0].widgets.push({
+      id: crypto.randomUUID(), type: "image", x: 0, y: 0, width: 120, height: 90, rotation: 0, opacity: 1,
+      visible: true, locked: false, zIndex: 1, style: {}, props: { src: "https://example.com/photo.png" },
+    } satisfies Widget);
+
+    await expect(generateLocalHtmlArchive(project, { includeInteractions: true, includeAssets: true }))
+      .rejects.toThrow("Offline HTML export cannot fetch remote images");
+  });
+
   it("creates a standalone offline ZIP with the preview runtime and extracted images", async () => {
     const project = createEmptyProject("Offline prototype");
     project.screens[0].widgets.push({

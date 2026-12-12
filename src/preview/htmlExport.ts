@@ -12,6 +12,7 @@ import { ensureRichTextRuns } from "../project/richText";
 import { getScreenBreakpoints, resolveWidgetsForBreakpoint } from "../project/responsive";
 import { DEVICE_PRESETS, findDevicePreset } from "../devices/catalog";
 import { captureStageInSandbox } from "./sandboxedCapture";
+import { decodeImageDataUrl } from "../canvas/images";
 
 export const MAX_LOCAL_HTML_EXPORT_BYTES = 100 * 1024 * 1024;
 const MAX_IMAGE_ASSET_BYTES = 25 * 1024 * 1024;
@@ -50,23 +51,26 @@ function serializeProject(project: Project): string {
 }
 
 function imageData(value: string): { mime: string; bytes: Uint8Array } {
-  const match = value.match(/^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/i);
-  if (!match) {
+  const header = value.match(/^data:(image\/[a-z0-9.+-]+)((?:;[^;,]*)*),/i);
+  if (!header) {
     throw new Error("An image is not embedded in the project. Add local image files before exporting an offline bundle.");
   }
-  const extension = IMAGE_EXTENSIONS[match[1].toLowerCase()];
-  if (!extension) throw new Error(`The image format "${match[1]}" is not supported in an offline bundle.`);
-  let binary: string;
-  try {
-    binary = atob(match[2]);
-  } catch {
-    throw new Error("An embedded image contains invalid base64 data.");
+  const extension = IMAGE_EXTENSIONS[header[1].toLowerCase()];
+  if (!extension) throw new Error(`The image format "${header[1]}" is not supported in an offline bundle.`);
+  const isBase64 = /;base64$/i.test(header[2]);
+  if (isBase64 && !/^data:[^,]*,[A-Za-z0-9+/]+={0,2}$/i.test(value)) {
+    throw new Error("An image is not embedded in the project. Add local image files before exporting an offline bundle.");
   }
-  if (binary.length === 0 || binary.length > MAX_IMAGE_ASSET_BYTES) {
+  let decoded: { mime: string; bytes: Uint8Array };
+  try {
+    decoded = decodeImageDataUrl(value);
+  } catch {
+    throw new Error(isBase64 ? "An embedded image contains invalid base64 data." : "An embedded image contains invalid image data.");
+  }
+  if (decoded.bytes.length === 0 || decoded.bytes.length > MAX_IMAGE_ASSET_BYTES) {
     throw new Error("Each image in a local HTML bundle must be 25 MiB or smaller.");
   }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return { mime: match[1].toLowerCase(), bytes };
+  return decoded;
 }
 
 function prepareHtmlProject(

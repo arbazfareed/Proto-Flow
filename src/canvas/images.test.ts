@@ -5,9 +5,10 @@ import {
   MAX_INLINE_IMAGE_BYTES,
   getImageDataByteSize,
   getInlineImageBytes,
-  imageDataToBytes,
   readImageFile,
   readImageUrl,
+  decodeImageDataUrl,
+  imageDataToBytes,
 } from "./images";
 
 describe("canvas image validation", () => {
@@ -203,3 +204,40 @@ describe("canvas image validation", () => {
     await expect(readImageUrl("https://example.com/large.png")).rejects.toThrow("25 MB");
   });
 });
+
+describe("decoding image data URLs", () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>';
+
+  it("decodes the base64 form", () => {
+    const decoded = decodeImageDataUrl("data:image/png;base64,iVBORw0KGgo=");
+
+    expect(decoded.mime).toBe("image/png");
+    expect(Array.from(decoded.bytes)).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  });
+
+  it("decodes the plain form that inline SVG pictures use", () => {
+    const decoded = decodeImageDataUrl(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
+
+    expect(decoded.mime).toBe("image/svg+xml");
+    expect(new TextDecoder().decode(decoded.bytes)).toBe(svg);
+    expect(new TextDecoder().decode(decodeImageDataUrl(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`).bytes)).toBe(svg);
+  });
+
+  it("accepts plain text with a stray percent sign, as browsers do", () => {
+    const text = '<svg xmlns="http://www.w3.org/2000/svg"><text>100%</text></svg>';
+
+    expect(new TextDecoder().decode(decodeImageDataUrl(`data:image/svg+xml,${text}`).bytes)).toBe(text);
+  });
+
+  it("refuses anything that is not an image data URL, and invalid base64", () => {
+    expect(() => decodeImageDataUrl("https://example.com/a.png")).toThrow("not a supported data URL");
+    expect(() => decodeImageDataUrl("data:text/html,<p>hi</p>")).toThrow("not a supported data URL");
+    expect(() => decodeImageDataUrl("data:image/png;base64,@@@")).toThrow();
+  });
+
+  it("keeps imageDataToBytes working for both forms", () => {
+    expect(imageDataToBytes("data:image/png;base64,iVBORw0KGgo=").length).toBe(8);
+    expect(imageDataToBytes(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`).length).toBe(new TextEncoder().encode(svg).length);
+  });
+});
+

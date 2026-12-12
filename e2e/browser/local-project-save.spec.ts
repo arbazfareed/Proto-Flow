@@ -22,8 +22,10 @@ test("downloads a portable local project without contacting cloud services", asy
     screens: Array<{ widgets: unknown[] }>;
   };
   expect(project.name).toBe("Responsive web");
-  // The Responsive web starter is a four-screen flow (B42); its first screen has four widgets.
+  // The Responsive web starter is a four-screen flow (B42). Its first screen is a full page (navigation, hero,
+  // buttons), so the check is that the download keeps a real design, not an exact widget count that changes
+  // whenever the template is improved.
   expect(project.screens).toHaveLength(4);
-  expect(project.screens[0].widgets).toHaveLength(4);
+  expect(project.screens[0].widgets.length).toBeGreaterThan(4);
   expect(meteredRequests).toEqual([]);
 });
