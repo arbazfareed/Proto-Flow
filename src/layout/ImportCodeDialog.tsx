@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { findRequiredIcons } from "../project/htmlImport";
+import { findRequiredIcons, parseImportedMediaBreakpoints } from "../project/htmlImport";
 import { extractImportedCode } from "../project/importedCode";
 import {
   analyzeImportedJsListeners,
@@ -249,6 +249,13 @@ export function ImportCodeDialog({
     }
     return { ...findRequiredIcons(html), unavailable: false };
   }, [html]);
+  const unsupportedMediaQueries = useMemo(() => pages.flatMap((page) => {
+    const externalCode = getExternalCode(page.html, page.css, page.javascript);
+    const source = extractImportedCode(page.html, externalCode.css, externalCode.javascript);
+    return parseImportedMediaBreakpoints(source.css)
+      .filter(({ supported }) => !supported)
+      .map(({ query }) => pages.length > 1 ? `${page.name}: @media ${query}` : `@media ${query}`);
+  }), [pages]);
   const javascriptListenerAnalysis = useMemo(
     () => {
       const externalCode = getExternalCode(html, css, javascript);
@@ -854,6 +861,21 @@ export function ImportCodeDialog({
 
         <footer className="import-code-footer">
           {error && <p className="import-code-error" role="alert">{error}</p>}
+          {unsupportedMediaQueries.length > 0 && (
+            <section
+              className="import-code-warning"
+              aria-label="Responsive import warnings"
+              role="status"
+              aria-live="polite"
+            >
+              <strong>Some complex media queries cannot be mapped to ProtoFlow breakpoints.</strong>
+              <ul>
+                {unsupportedMediaQueries.map((warning, index) => (
+                  <li key={`${index}:${warning}`}>{warning}</li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p>Scripts cannot access ProtoFlow or make network requests from this preview.</p>
           <div>
             <button className="button button-secondary" onClick={onClose}>Cancel</button>

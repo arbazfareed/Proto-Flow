@@ -305,6 +305,67 @@ describe("importHtmlToWidgets", () => {
     )).toBe(true);
   });
 
+  it("maps supported media queries to ProtoFlow breakpoints and ignores complex conditions", () => {
+    const html = '<main><h1 class="responsive-title">Responsive title</h1></main>';
+    const css = `
+      .responsive-title { font-size: 32px; }
+      @media screen and (max-width: 767px) {
+        .responsive-title { font-size: 18px; }
+      }
+      @media (width >= 768px) and (width <= 1023px) {
+        .responsive-title { font-size: 26px; }
+      }
+      @media (min-width: 48rem) and (max-width: 64rem) {
+        .responsive-title { line-height: 1.5; }
+      }
+      @media (orientation: landscape) {
+        .responsive-title { font-size: 72px; }
+      }
+    `;
+    const breakpoints = [
+      { id: "mobile", width: 390 },
+      { id: "tablet", width: 768 },
+      { id: "desktop", width: 1440 },
+    ];
+    const ast = parseHtmlToAst(html, css, breakpoints);
+
+    expect(ast.mediaBreakpoints).toMatchObject([
+      {
+        query: "screen and (max-width: 767px)",
+        maxWidth: 767,
+        breakpointIds: ["mobile"],
+        supported: true,
+      },
+      {
+        query: "(width >= 768px) and (width <= 1023px)",
+        minWidth: 768,
+        maxWidth: 1023,
+        breakpointIds: ["tablet"],
+        supported: true,
+      },
+      {
+        query: "(min-width: 48rem) and (max-width: 64rem)",
+        minWidth: 768,
+        maxWidth: 1024,
+        breakpointIds: ["tablet"],
+        supported: true,
+      },
+      {
+        query: "(orientation: landscape)",
+        breakpointIds: [],
+        supported: false,
+      },
+    ]);
+
+    const title = importHtmlToWidgets(html, css, 1440, 0, breakpoints)
+      .find((widget) => widget.name === "responsive-title");
+    if (!title) throw new Error("The responsive heading was not imported.");
+    expect(title.props.fontSize).toBe(32);
+    expect(title.overrides?.mobile?.props?.fontSize).toBe(18);
+    expect(title.overrides?.tablet?.props?.fontSize).toBe(26);
+    expect(title.overrides?.desktop).toBeUndefined();
+  });
+
   it("maps SVG paths and scales their viewBox onto the canvas", () => {
     const widgets = importHtmlToWidgets(
       `<main><svg viewBox="10 20 100 50"><path d="M10 20 L110 20 L110 70 Z"/></svg></main>`,

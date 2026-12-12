@@ -140,6 +140,31 @@ describe("ImportCodeDialog", () => {
     expect(preview.getAttribute("srcdoc")).not.toContain("<html lang=\"en\"><head");
   });
 
+  it("warns when imported media queries cannot be mapped to ProtoFlow breakpoints", () => {
+    renderWithProviders(
+      <ImportCodeDialog
+        screens={[]}
+        sourceScreenId="source"
+        onClose={vi.fn()}
+        onRenderOnCanvas={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "CSS" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "CSS code" }), {
+      target: {
+        value: `
+          @media (max-width: 600px) { h1 { font-size: 20px; } }
+          @media (orientation: landscape) { h1 { font-size: 30px; } }
+        `,
+      },
+    });
+
+    expect(screen.getByRole("status", { name: "Responsive import warnings" }))
+      .toHaveTextContent("@media (orientation: landscape)");
+    expect(screen.getByRole("status", { name: "Responsive import warnings" }))
+      .not.toHaveTextContent("@media (max-width: 600px)");
+  });
+
   it("offers a ProtoFlow rule for supported JavaScript text listeners", () => {
     const onRenderOnCanvas = vi.fn();
     renderWithProviders(
