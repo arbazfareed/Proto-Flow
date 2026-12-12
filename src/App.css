@@ -1440,6 +1440,14 @@
 .import-code-security { gap:6px; margin-left:auto; color:#a9d8b8; font-size:11px; white-space:nowrap; }
 .import-code-split { display:grid; min-height:0; flex:1; grid-template-columns:minmax(320px,1fr) minmax(320px,1fr); gap:1px; background:var(--border); }
 .import-code-editor,.import-code-preview { display:flex; min-width:0; min-height:0; flex-direction:column; background:var(--surface-panel); }
+.import-code-page-toolbar { display:flex; min-width:0; align-items:center; gap:8px; padding:6px 12px 0; border-bottom:1px solid var(--border); }
+.import-code-page-tabs { display:flex; min-width:0; flex:1; gap:4px; overflow-x:auto; }
+.import-code-page-tabs button { max-width:180px; overflow:hidden; padding:7px 10px; border:0; border-bottom:2px solid transparent; color:var(--text-muted); background:transparent; font:600 10px system-ui,sans-serif; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+.import-code-page-tabs button[aria-selected="true"] { border-bottom-color:#a88df6; color:var(--text-primary); }
+.import-code-page-toolbar>.button { flex:0 0 auto; padding:6px 9px; font-size:10px; }
+.import-code-page-details { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; padding:8px 12px 0; }
+.import-code-page-details label { display:grid; min-width:0; gap:4px; color:var(--text-muted); font-size:9px; }
+.import-code-page-details input { min-width:0; padding:6px 8px; border:1px solid var(--border); border-radius:5px; color:var(--text-primary); background:#111216; font:10px ui-monospace,SFMono-Regular,Consolas,monospace; }
 .import-code-tabs { display:flex; min-height:42px; align-items:stretch; gap:4px; padding:6px 12px 0; border-bottom:1px solid var(--border); }
 .import-code-tabs button { min-width:58px; padding:0 12px; border:0; border-bottom:2px solid transparent; color:var(--text-muted); background:transparent; font:600 10px ui-monospace,SFMono-Regular,Consolas,monospace; cursor:pointer; }
 .import-code-tabs button.is-active { border-bottom-color:#a88df6; color:var(--text-primary); }

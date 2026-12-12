@@ -414,6 +414,11 @@ describe("importHtmlToWidgets", () => {
     expect(namedWidgets.get("input")?.props.importedSuggestedIcon).toBe("Calendar");
   });
 
+  it("uses anchor text as the imported layer name when no ID or class is present", () => {
+    const [link] = importHtmlToWidgets('<a href="about.html">Read about</a>', "", 900);
+    expect(link).toMatchObject({ type: "link", name: "Read about" });
+  });
+
   it("suggests accurate icons for common HTML elements and input types", () => {
     const ast = parseHtmlToAst(
       `<header></header><footer></footer><nav></nav><section></section><article></article><div class="card"></div><p></p><span></span><a></a><button></button><input type="email"><textarea></textarea><select></select><form></form><table></table><ul></ul><ol></ol><img alt="Photo"><video></video><audio></audio><iframe></iframe>`,
