@@ -1492,7 +1492,10 @@
 .import-code-footer>p { margin:0; color:var(--text-muted); font-size:10px; line-height:1.4; }
 .import-code-footer>div { flex:0 0 auto; gap:8px; }
 .import-code-footer .import-code-error { color:var(--danger); }
+.import-code-footer .import-code-warning { flex:1 1 100%; padding:6px 9px; border:1px solid color-mix(in srgb,var(--warning) 35%,transparent); border-radius:6px; color:var(--warning); background:color-mix(in srgb,var(--warning) 8%,transparent); font-size:10px; line-height:1.45; }
+.import-code-warning ul { max-height:72px; overflow:auto; margin:3px 0 0; padding-left:18px; }
 .import-code-footer:has(.import-code-error) { flex-wrap:wrap; }
+.import-code-footer:has(.import-code-warning) { flex-wrap:wrap; }
 @media(max-width:900px) {
   .import-code-backdrop { padding:7px; }
   .import-code-split { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }

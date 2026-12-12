@@ -13,6 +13,8 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
       .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
       .card { padding: 16px; border: 1px solid #ddd; border-radius: 12px; }
       .long-section { min-height: 220px; padding: 24px; }
+      @media (max-width: 767px) { .hero h1 { font-size: 30px; } }
+      @media (max-width: 767px) and (orientation: landscape) { .hero h1 { font-size: 72px; } }
     </style></head><body>
       <main class="hero"><h1 id="document-title">Desktop full document</h1><p>Embedded styles imported</p></main>
       <section class="cards"><article class="card"><h2 id="first-card">First</h2></article><article class="card"><h2 id="second-card">Second</h2></article><article class="card"><h2 id="third-card">Third</h2></article></section>
@@ -84,6 +86,10 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await browser.waitUntil(async () =>
       (await getPreviewSource())?.includes("Desktop full document") ?? false,
     );
+    const responsiveWarnings = await $('[aria-label="Responsive import warnings"]');
+    await responsiveWarnings.waitForDisplayed();
+    expect(await responsiveWarnings.getText())
+      .toContain("@media (max-width: 767px) and (orientation: landscape)");
     await browser.pause(500);
     await browser.saveScreenshot(path.join(evidenceDirectory, "pf-t803-full-document-preview.png"));
     const sandboxSource = await getPreviewSource();
@@ -177,12 +183,20 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     const selectedBreakpoint = await activeBreakpoint.$("option:checked");
     const desktopHeight = Number((await selectedBreakpoint.getText()).match(/×\s*(\d+)/)?.[1] ?? 0);
     expect(desktopHeight).toBeGreaterThan(900);
+    await searchLayers("document-title");
+    const responsiveTitle = await findLayerRow("document-title");
+    await responsiveTitle.$(".layer-select").click();
+    const titleFontSize = await $('[aria-label="Font size"]');
+    const desktopFontSize = await titleFontSize.getValue();
+    expect(Number(desktopFontSize)).toBeGreaterThan(30);
     const mobileOption = await activeBreakpoint.$("option*=Mobile");
     await activeBreakpoint.selectByAttribute("value", await mobileOption.getAttribute("value"));
+    await expect(titleFontSize).toHaveValue("30");
     await importedDatePicker.click();
     await expect(importedDatePicker).toHaveAttribute("aria-pressed", "true");
     const desktopOption = await activeBreakpoint.$("option*=Desktop");
     await activeBreakpoint.selectByAttribute("value", await desktopOption.getAttribute("value"));
+    await expect(titleFontSize).toHaveValue(desktopFontSize);
     for (let index = 1; index <= 6; index += 1) {
       await searchLayers(`milestone-${index}`);
       await expectLayerVisible(`milestone-${index}`);

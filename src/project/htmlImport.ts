@@ -1,6 +1,7 @@
 import { createShapeWidget } from "../canvas/shapes";
 import type { ShapeTool } from "../canvas/shapeTools";
 import type { Breakpoint, Widget, WidgetOverride } from "./schema";
+import { BREAKPOINT_PRESETS } from "./responsive";
 import { extractImportedCode, parseImportedHtmlDocument } from "./importedCode";
 import type { MeasuredLayout } from "./htmlLayoutMeasure";
 
@@ -49,8 +50,17 @@ function cssLineHeightRatio(value: string | undefined, fontSize: number): number
 export interface ImportedHtmlAst {
   nodes: ImportedHtmlNode[];
   links: Array<{ nodeId: string; href: string }>;
+  mediaBreakpoints: ImportedMediaBreakpoint[];
   requiredIcons: string[];
   truncated: boolean;
+}
+
+export interface ImportedMediaBreakpoint {
+  query: string;
+  minWidth?: number;
+  maxWidth?: number;
+  breakpointIds: string[];
+  supported: boolean;
 }
 
 const TAILWIND_COLORS: Record<string, string> = {
@@ -470,11 +480,143 @@ function parseCssDeclarations(source: string): CssDeclarations {
   return declarations;
 }
 
+interface ParsedMediaCondition {
+  minWidth?: number;
+  maxWidth?: number;
+  supported: boolean;
+}
+
+function mediaLengthInPixels(value: string, unit: string): number {
+  const length = Number(value);
+  return unit.toLowerCase() === "px" ? length : length * 16;
+}
+
+function parseMediaQueryBranch(query: string): ParsedMediaCondition {
+  let minWidth: number | undefined;
+  let maxWidth: number | undefined;
+  const conditions = query.trim().split(/\s+and\s+/i).map((part) => part.trim()).filter(Boolean);
+
+  if (conditions.length === 0) return { supported: false };
+  if (!conditions[0].startsWith("(")) {
+    if (!/^(?:only\s+)?(?:screen|all)$/i.test(conditions.shift() ?? "")) {
+      return { supported: false };
+    }
+  }
+
+  const applyBound = (operator: string, value: string, unit: string, reversed = false) => {
+    const width = mediaLengthInPixels(value, unit);
+    const normalizedOperator = reversed
+      ? ({ "<": ">", "<=": ">=", ">": "<", ">=": "<=" }[operator] ?? operator)
+      : operator;
+    if (normalizedOperator === ">" || normalizedOperator === ">=") {
+      const lowerBound = normalizedOperator === ">" ? width + 0.01 : width;
+      minWidth = Math.max(minWidth ?? 0, lowerBound);
+    } else {
+      const upperBound = normalizedOperator === "<" ? width - 0.01 : width;
+      maxWidth = Math.min(maxWidth ?? Number.POSITIVE_INFINITY, upperBound);
+    }
+  };
+
+  for (const condition of conditions) {
+    let match = condition.match(
+      /^\(\s*(min|max)-width\s*:\s*(\d+(?:\.\d+)?)\s*(px|em|rem)\s*\)$/i,
+    );
+    if (match) {
+      applyBound(match[1].toLowerCase() === "min" ? ">=" : "<=", match[2], match[3]);
+      continue;
+    }
+    match = condition.match(
+      /^\(\s*width\s*:\s*(\d+(?:\.\d+)?)\s*(px|em|rem)\s*\)$/i,
+    );
+    if (match) {
+      applyBound(">=", match[1], match[2]);
+      applyBound("<=", match[1], match[2]);
+      continue;
+    }
+    match = condition.match(
+      /^\(\s*width\s*(<=|<|>=|>)\s*(\d+(?:\.\d+)?)\s*(px|em|rem)\s*\)$/i,
+    );
+    if (match) {
+      applyBound(match[1], match[2], match[3]);
+      continue;
+    }
+    match = condition.match(
+      /^\(\s*(\d+(?:\.\d+)?)\s*(px|em|rem)\s*(<=|<|>=|>)\s*width\s*\)$/i,
+    );
+    if (match) {
+      applyBound(match[3], match[1], match[2], true);
+      continue;
+    }
+    return { supported: false };
+  }
+
+  return { minWidth, maxWidth, supported: true };
+}
+
+function splitMediaQueryList(query: string): string[] {
+  const branches: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < query.length; index += 1) {
+    if (query[index] === "(") depth += 1;
+    else if (query[index] === ")") depth = Math.max(0, depth - 1);
+    else if (query[index] === "," && depth === 0) {
+      branches.push(query.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  branches.push(query.slice(start).trim());
+  return branches.filter(Boolean);
+}
+
 function mediaQueryMatches(query: string, viewportWidth: number): boolean {
-  const maxWidth = query.match(/\(\s*max-width\s*:\s*(\d+(?:\.\d+)?)(?:px)?\s*\)/i)?.[1];
-  const minWidth = query.match(/\(\s*min-width\s*:\s*(\d+(?:\.\d+)?)(?:px)?\s*\)/i)?.[1];
-  return (!maxWidth || viewportWidth <= Number(maxWidth)) &&
-    (!minWidth || viewportWidth >= Number(minWidth));
+  return splitMediaQueryList(query).some((branch) => {
+    const condition = parseMediaQueryBranch(branch);
+    return condition.supported &&
+      viewportWidth >= (condition.minWidth ?? 0) &&
+      viewportWidth <= (condition.maxWidth ?? Number.POSITIVE_INFINITY);
+  });
+}
+
+export function parseImportedMediaBreakpoints(
+  css: string,
+  breakpoints: readonly Pick<Breakpoint, "id" | "width">[] = BREAKPOINT_PRESETS,
+): ImportedMediaBreakpoint[] {
+  const mediaBreakpoints: ImportedMediaBreakpoint[] = [];
+  const parseBlock = (source: string) => {
+    let cursor = 0;
+    while (cursor < source.length) {
+      const openIndex = source.indexOf("{", cursor);
+      if (openIndex < 0) break;
+      const closeIndex = findClosingBrace(source, openIndex);
+      if (closeIndex < 0) break;
+      const selector = source.slice(cursor, openIndex).replace(/\/\*[\s\S]*?\*\//g, "").trim();
+      const contents = source.slice(openIndex + 1, closeIndex);
+      if (/^@media\b/i.test(selector)) {
+        for (const query of splitMediaQueryList(selector.slice(6))) {
+          const parsed = parseMediaQueryBranch(query);
+          mediaBreakpoints.push({
+            query,
+            minWidth: parsed.minWidth,
+            maxWidth: parsed.maxWidth,
+            breakpointIds: parsed.supported
+              ? breakpoints
+                  .filter(({ width }) =>
+                    width >= (parsed.minWidth ?? 0) &&
+                    width <= (parsed.maxWidth ?? Number.POSITIVE_INFINITY),
+                  )
+                  .map(({ id }) => id)
+              : [],
+            supported: parsed.supported,
+          });
+        }
+        parseBlock(contents);
+      }
+      cursor = closeIndex + 1;
+    }
+  };
+  parseBlock(css.replace(/\/\*[\s\S]*?\*\//g, ""));
+  return mediaBreakpoints;
 }
 
 function findClosingBrace(source: string, openIndex: number): number {
@@ -1185,7 +1327,11 @@ function renderElementTree(
   return isPositioned ? y : top + measuredHeight + marginBottom;
 }
 
-export function parseHtmlToAst(html: string, css: string): ImportedHtmlAst {
+export function parseHtmlToAst(
+  html: string,
+  css: string,
+  responsiveBreakpoints: readonly Pick<Breakpoint, "id" | "width">[] = BREAKPOINT_PRESETS,
+): ImportedHtmlAst {
   if (html.length > MAX_HTML_LENGTH) throw new Error("HTML import is limited to 200 KB.");
   if (css.length > MAX_CSS_LENGTH) throw new Error("CSS import is limited to 100 KB.");
 
@@ -1230,7 +1376,13 @@ export function parseHtmlToAst(html: string, css: string): ImportedHtmlAst {
   for (const [index, child] of Array.from(body.children).entries()) {
     collect(child, null, `body.${index}`);
   }
-  return { nodes, links, requiredIcons: [...requiredIcons], truncated };
+  return {
+    nodes,
+    links,
+    mediaBreakpoints: parseImportedMediaBreakpoints(extracted.css, responsiveBreakpoints),
+    requiredIcons: [...requiredIcons],
+    truncated,
+  };
 }
 
 export function findRequiredIcons(html: string): Pick<ImportedHtmlAst, "requiredIcons" | "truncated"> {
@@ -1270,7 +1422,11 @@ export function importHtmlToWidgets(
   const extracted = extractImportedCode(html, css);
   if (extracted.css.length > MAX_CSS_LENGTH) throw new Error("CSS import is limited to 100 KB.");
   const astNodesBySourceKey = new Map(
-    parseHtmlToAst(html, css).nodes.map((node) => [node.sourceKey, node]),
+    parseHtmlToAst(
+      html,
+      css,
+      responsiveBreakpoints.length > 0 ? responsiveBreakpoints : BREAKPOINT_PRESETS,
+    ).nodes.map((node) => [node.sourceKey, node]),
   );
   const renderAtWidth = (width: number) => {
     const { document, body } = parseImportedHtmlDocument(extracted.html);

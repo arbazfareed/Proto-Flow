@@ -255,3 +255,45 @@ test("PF-T810 imports multiple HTML pages as screens and links imported navigati
   await expect(screens.getByRole("option", { name: /Home/ })).toHaveCount(1);
   await expect(screens.getByRole("option", { name: /About/ })).toHaveCount(1);
 });
+
+test("PF-T811 imports media queries and reapplies styles for the active breakpoint", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  await page.getByRole("textbox", { name: "HTML code" }).fill(
+    '<main><h1 id="responsive-title">Responsive title</h1></main>',
+  );
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await page.getByRole("textbox", { name: "CSS code" }).fill(`
+    #responsive-title { font-size: 32px; }
+    @media (max-width: 767px) { #responsive-title { font-size: 18px; } }
+    @media (min-width: 768px) and (max-width: 1023px) {
+      #responsive-title { font-size: 26px; }
+    }
+    @media (orientation: landscape) { #responsive-title { font-size: 72px; } }
+  `);
+  await expect(page.getByRole("status", { name: "Responsive import warnings" }))
+    .toContainText("@media (orientation: landscape)");
+
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(dialog).not.toBeVisible();
+  const layerSearch = page.getByRole("searchbox", { name: "Search layers" });
+  await layerSearch.fill("responsive-title");
+  const titleRow = page.locator(".layer-row").filter({
+    has: page.locator(".layer-name", { hasText: "responsive-title" }),
+  });
+  await expect(titleRow).toBeVisible();
+  await titleRow.locator(".layer-select").click();
+
+  const fontSize = page.getByRole("spinbutton", { name: "Font size" });
+  const activeBreakpoint = page.getByRole("combobox", { name: "Active breakpoint" });
+  await expect(activeBreakpoint.locator("option:checked")).toContainText("Desktop");
+  await expect(fontSize).toHaveValue("32");
+
+  for (const [name, expectedSize] of [["Tablet", "26"], ["Mobile", "18"], ["Desktop", "32"]]) {
+    const option = activeBreakpoint.locator("option", { hasText: name });
+    await activeBreakpoint.selectOption(await option.getAttribute("value") ?? "");
+    await expect(fontSize).toHaveValue(expectedSize);
+  }
+});
