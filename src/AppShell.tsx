@@ -86,7 +86,7 @@ import { HelpPanel } from "./help/HelpPanel";
 import { HELP_NAVIGATION_EVENT } from "./help/navigation";
 import { getHelpArticle, parseHelpDeepLink } from "./help/docs";
 import type { DeviceCategory } from "./devices/types";
-import { getShapeToolDefinition, type ShapeTool } from "./canvas/shapeTools";
+import type { ShapeTool } from "./canvas/shapeTools";
 import {
   isTextStyleWidget,
   parseStyleColor,
@@ -1196,25 +1196,11 @@ function AppShell() {
     const javascriptMessage = javascriptListeners.length > 0
         ? `Converted ${javascriptListeners.length} JavaScript event ${javascriptListeners.length === 1 ? "listener" : "listeners"} into ProtoFlow rules.`
         : "";
-    if (newlyUnlockedTools.includes("date-picker")) {
-        notify([
-          bindingMessage,
-          javascriptMessage,
-          "Unlocked Calendar element from imported code.",
-          fontWarning,
-        ].filter(Boolean).join(" "));
-    } else if (newlyUnlockedTools.length > 0) {
-      const labels = newlyUnlockedTools.map(
-        (tool) => getShapeToolDefinition(tool)?.label ?? tool,
-      );
-      notify([
-        bindingMessage,
-        javascriptMessage,
-        `Unlocked ${labels.join(", ")} ${labels.length === 1 ? "element" : "elements"} from imported code.`,
-        fontWarning,
-      ].filter(Boolean).join(" "));
-    } else if (interactionBinding || javascriptListeners.length > 0) {
-      notify([bindingMessage, javascriptMessage, fontWarning].filter(Boolean).join(" "));
+    const unlockMessage = newlyUnlockedTools.length > 0
+      ? `Unlocked ${newlyUnlockedTools.length} new ${newlyUnlockedTools.length === 1 ? "element" : "elements"} from imported code.`
+      : "";
+    if (unlockMessage || interactionBinding || javascriptListeners.length > 0) {
+      notify([bindingMessage, javascriptMessage, unlockMessage, fontWarning].filter(Boolean).join(" "));
     } else {
       notify([
         `Rendered ${importedWidgets.length} elements on the canvas.`,
@@ -1423,22 +1409,29 @@ function AppShell() {
     setImportCodeDraft(null);
     setImportCodePagesDraft(pages.map(({ page }) => page));
     setImportedDesignTokens(pages[0].tokens);
-    setUnlockedElementTools((current) => [
-      ...new Set([...current, ...toolsToUnlock]),
-    ]);
 
     const linkMessage = `Created ${navigationRuleCount} page navigation ${navigationRuleCount === 1 ? "rule" : "rules"}.`;
     const listenerMessage = convertedListenerCount > 0
       ? `Converted ${convertedListenerCount} JavaScript ${convertedListenerCount === 1 ? "listener" : "listeners"}.`
+      : "";
+    const newlyUnlockedTools = [...toolsToUnlock].filter(
+      (tool) => !unlockedElementTools.includes(tool),
+    );
+    if (newlyUnlockedTools.length > 0) {
+      setUnlockedElementTools((current) => [...new Set([...current, ...newlyUnlockedTools])]);
+    }
+    const unlockMessage = newlyUnlockedTools.length > 0
+      ? `Unlocked ${newlyUnlockedTools.length} new ${newlyUnlockedTools.length === 1 ? "element" : "elements"} from imported code.`
       : "";
     const fontWarning = failedFontFamilies.size > 0 || fontWarnings
       ? "Some imported fonts could not be loaded; system fallbacks are in use."
       : "";
     notify([
       `Imported ${importedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`,
+      unlockMessage,
       fontWarning,
     ].filter(Boolean).join(" "));
-  }, [notify]);
+  }, [notify, unlockedElementTools]);
 
   const openImportCode = useCallback(() => {
     const screenId = useStore.getState().getActiveScreenId();

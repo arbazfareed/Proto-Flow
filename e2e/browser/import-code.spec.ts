@@ -182,7 +182,7 @@ test("PF-T805 maps a date input to Calendar and selects its imported layer", asy
 
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast")).toHaveText(
-    "Unlocked Calendar element from imported code.",
+    "Unlocked 1 new element from imported code.",
   );
   await expect(page.locator(".toast")).toHaveCSS("pointer-events", "none");
   const calendarTool = page.getByRole("region", { name: "Detected in imported code" })
@@ -204,6 +204,35 @@ test("PF-T805 maps a date input to Calendar and selects its imported layer", asy
   await dateRow.locator(".layer-select").click();
   await expect(dateRow).toHaveAttribute("aria-selected", "true");
   await expect(dateRow.locator(".layer-select")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("PF-T813 unlocks semantic import elements and places a new instance from the sidebar", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  await page.getByRole("textbox", { name: "HTML code" }).fill(
+    '<video aria-label="Intro"></video><table><tr><td>Report</td></tr></table><input type="date" aria-label="Start date">',
+  );
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator(".toast")).toHaveText(
+    "Unlocked 3 new elements from imported code.",
+  );
+
+  const importedTools = page.getByRole("region", { name: "Detected in imported code" });
+  await expect(importedTools.getByRole("button", { name: "Add Table" })).toBeVisible();
+  await expect(importedTools.getByRole("button", { name: "Add Video" })).toBeVisible();
+  const datePicker = importedTools.getByRole("button", { name: "Add Date picker" });
+  await expect(datePicker).toBeVisible();
+  await datePicker.click();
+  await expect(datePicker).toHaveAttribute("aria-pressed", "true");
+
+  const canvas = page.locator(".canvas-stage-surface");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("No canvas.");
+  await page.mouse.click(box.x + box.width / 2 - 160, box.y + box.height / 2);
+  await expect(page.getByText("1 selected")).toBeVisible();
 });
 
 test("PF-T810 imports multiple HTML pages as screens and links imported navigation", async ({ page }) => {

@@ -1443,7 +1443,8 @@ export function findRequiredIcons(html: string): Pick<ImportedHtmlAst, "required
       return;
     }
     nodeCount += 1;
-    requiredIcons.add(iconForElement(element) ?? "Layout");
+    const icon = iconForElement(element);
+    if (icon) requiredIcons.add(icon);
     for (const child of Array.from(element.children)) collect(child);
   };
 

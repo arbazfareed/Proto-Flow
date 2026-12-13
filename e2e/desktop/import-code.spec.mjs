@@ -71,7 +71,10 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
         await $(selector).getValue() === value,
       );
     };
-    await htmlEditor.setValue('<img src="http://assets.example.test/photo.png" alt="Photo">');
+    await setTextareaValue(
+      '[aria-label="HTML code"]',
+      '<img src="http://assets.example.test/photo.png" alt="Photo">',
+    );
     await assetResolver.scrollIntoView();
     await $('[aria-label="Resolve external assets"]').click();
     const assetWarnings = await $('[aria-label="External asset warnings"]');
@@ -85,7 +88,8 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
 
     const htmlTab = await dialog.$("#import-code-tab-html");
     await htmlTab.click();
-    await htmlEditor.setValue(
+    await setTextareaValue(
+      '[aria-label="HTML code"]',
       '<video aria-label="Intro"></video><table><tr><td>Report</td></tr></table><input type="date" aria-label="Start date">',
     );
     const requiredIcons = await $('[aria-label="Required icons"]');
@@ -98,7 +102,7 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await browser.pause(500);
     await browser.saveScreenshot(path.join(evidenceDirectory, "pf-t802-required-icons.png"));
 
-    await htmlEditor.setValue(fullDocument);
+    await setTextareaValue('[aria-label="HTML code"]', fullDocument);
     await browser.waitUntil(async () =>
       (await getPreviewSource())?.includes("Desktop full document") ?? false,
     );
@@ -116,7 +120,9 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await dialog.waitForDisplayed({ reverse: true });
     await expect($(".document-name")).toHaveText("Untitled project");
     await $(".toast").waitForDisplayed();
-    await expect($(".toast")).toHaveText("Unlocked Calendar element from imported code.");
+    await browser.waitUntil(async () =>
+      /^Unlocked \d+ new elements? from imported code\.$/.test(await $(".toast").getText()),
+    );
     await expect($(".toast")).toHaveStyle({ "pointer-events": "none" });
     const importedTokens = await $('[aria-label="Imported Tokens"]');
     await importedTokens.waitForDisplayed();
@@ -210,6 +216,10 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await expect(titleFontSize).toHaveValue("30");
     await importedDatePicker.click();
     await expect(importedDatePicker).toHaveAttribute("aria-pressed", "true");
+    await $(".canvas-stage-surface").click();
+    await searchLayers("Select date");
+    const newDatePickerRow = await findLayerRow("Select date");
+    await newDatePickerRow.waitForDisplayed();
     const desktopOption = await activeBreakpoint.$("option*=Desktop");
     await activeBreakpoint.selectByAttribute("value", await desktopOption.getAttribute("value"));
     await expect(titleFontSize).toHaveValue(desktopFontSize);
@@ -243,7 +253,10 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     }
     #desktop-font-title { font-family: "ProtoFlow Desktop Font", Arial, sans-serif; }`;
     await $("#import-code-tab-html").click();
-    await htmlEditor.setValue('<main><h1 id="desktop-font-title">Windows desktop font</h1></main>');
+    await setTextareaValue(
+      '[aria-label="HTML code"]',
+      '<main><h1 id="desktop-font-title">Windows desktop font</h1></main>',
+    );
     await $("#import-code-tab-css").click();
     await setTextareaValue('[aria-label="CSS code"]', desktopFontCss);
     await $("#import-code-tab-html").click();
@@ -262,9 +275,13 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
 
     await $('[aria-label="Import Code"]').click();
     await $("#import-code-tab-html").click();
-    await htmlEditor.setValue('<main><h1 id="failed-font-title" style="font-family: \'Broken Desktop Font\'">Fallback font</h1></main>');
+    await setTextareaValue(
+      '[aria-label="HTML code"]',
+      '<main><h1 id="failed-font-title" style="font-family: \'Broken Desktop Font\'">Fallback font</h1></main>',
+    );
     await $("#import-code-tab-css").click();
-    await $('[aria-label="CSS code"]').setValue(
+    await setTextareaValue(
+      '[aria-label="CSS code"]',
       '@font-face{font-family:"Broken Desktop Font";src:url(data:font/woff2;base64,AQID)}',
     );
     await $("#import-code-tab-html").click();
@@ -300,13 +317,14 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
         interval: 100,
       });
     };
-    await htmlEditor.setValue(homePage);
+    await setTextareaValue('[aria-label="HTML code"]', homePage);
     await replaceInputValue('[aria-label="Imported page name"]', "Home");
     await replaceInputValue('[aria-label="Imported page path"]', "index.html");
     await $('//button[normalize-space(.)="Add Page"]').click();
     await replaceInputValue('[aria-label="Imported page name"]', "About");
     await replaceInputValue('[aria-label="Imported page path"]', "about.html");
-    await $('[aria-label="HTML code"]').setValue(
+    await setTextareaValue(
+      '[aria-label="HTML code"]',
       '<!doctype html><html><head><title>About</title></head><body><main><h1>About page</h1><a href="index.html">Back home</a></main></body></html>',
     );
     await $('//button[normalize-space(.)="Render on Canvas"]').click();
@@ -327,7 +345,8 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await browser.execute(() => {
       document.getElementById("inspector-interactions-tab")?.click();
     });
-    const actionTarget = await $('[aria-label="Action target"]');
-    await expect(actionTarget.$("option:checked")).toHaveText("About");
+    await browser.waitUntil(async () =>
+      await $('[aria-label="Action target"] option:checked').getText() === "About",
+    );
   });
 });

@@ -429,6 +429,14 @@ describe("importHtmlToWidgets", () => {
       .toThrow("CSS import is limited to 100 KB");
   });
 
+  it("finds only semantic icons for imported library elements", () => {
+    const result = findRequiredIcons(
+      '<video aria-label="Intro"></video><table><tr><td>Report</td></tr></table><input type="date" aria-label="Start date">',
+    );
+
+    expect(result.requiredIcons).toEqual(["Video", "Table", "Calendar"]);
+  });
+
   it("builds a flat AST with parent links, computed styles, and required semantic icons", () => {
     const ast = parseHtmlToAst(
       `<main class="p-4 bg-blue-500"><section class="text-center fw-bold fs-2"><video aria-label="Intro"></video><table><tbody><tr><td>Report</td></tr></tbody></table><input type="date" aria-label="Start date"></section></main>`,
