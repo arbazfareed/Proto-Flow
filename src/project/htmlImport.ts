@@ -895,6 +895,49 @@ function setWidgetStyles(widget: Widget, styles: CssDeclarations, isContainer: b
   if (Number.isFinite(opacity)) widget.opacity = Math.max(0, Math.min(1, opacity));
 }
 
+function importedFontFamily(value: string | undefined): string {
+  if (!value) return "Arial";
+  const families: string[] = [];
+  let start = 0;
+  let quote = "";
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (quote) {
+      if (character === quote) quote = "";
+    } else if (character === "'" || character === '"') {
+      quote = character;
+    } else if (character === ",") {
+      families.push(value.slice(start, index).trim().replace(/^(['"])([\s\S]*)\1$/, "$2"));
+      start = index + 1;
+    }
+  }
+  families.push(value.slice(start).trim().replace(/^(['"])([\s\S]*)\1$/, "$2"));
+  const stack = families.filter(Boolean);
+  if (stack.length === 0) return "Arial";
+  const systemFamilies = new Set([
+    "arial",
+    "consolas",
+    "courier new",
+    "cursive",
+    "fantasy",
+    "georgia",
+    "helvetica",
+    "math",
+    "monospace",
+    "sans-serif",
+    "serif",
+    "system-ui",
+    "times new roman",
+    "trebuchet ms",
+    "ui-monospace",
+    "ui-sans-serif",
+    "ui-serif",
+    "verdana",
+  ]);
+  if (stack.some((family) => systemFamilies.has(family.toLowerCase()))) return stack.join(", ");
+  return [...stack, "Arial", "sans-serif"].join(", ");
+}
+
 function createHtmlWidget(
   element: Element,
   styles: CssDeclarations,
@@ -916,7 +959,7 @@ function createHtmlWidget(
     box.width,
     /^H[1-6]$/.test(tag) ? 30 - Number(tag[1]) * 2 : 16,
   )));
-  const fontFamily = styles["font-family"]?.split(",")[0]?.replace(/["']/g, "").trim() ?? "Arial";
+  const fontFamily = importedFontFamily(styles["font-family"]);
   let props: Record<string, unknown>;
 
   if (tool === "button") {

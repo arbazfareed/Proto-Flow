@@ -8,6 +8,7 @@ const MAX_TOTAL_FETCH_BYTES = 2 * 1024 * 1024;
 const MAX_FETCH_REQUESTS = 40;
 const MAX_CSS_IMPORT_DEPTH = 5;
 const MAX_CSS_IMPORTS = 20;
+const MAX_IMPORTED_FONT_FACES = 40;
 const FETCH_TIMEOUT_MS = 8_000;
 const RASTER_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const FONT_TYPES = new Set([
@@ -280,6 +281,264 @@ async function resolveCss(
   }
   output += css.slice(cursor);
   return await inlineCssUrls(output, baseUrl, context);
+}
+
+export interface ResolvedImportedFontFace {
+  family: string;
+  source: Uint8Array;
+  weight: string;
+  style: string;
+  unicodeRange?: string;
+}
+
+export interface ImportedFontResolution {
+  fontFaces: ResolvedImportedFontFace[];
+  failedFamilies: string[];
+  warnings: string[];
+}
+
+function cssDeclarations(css: string): Map<string, string> {
+  const declarations = new Map<string, string>();
+  let start = 0;
+  let quote = "";
+  let depth = 0;
+  let escaped = false;
+  const add = (end: number) => {
+    const declaration = css.slice(start, end).trim();
+    const colon = declaration.indexOf(":");
+    if (colon > 0) declarations.set(
+      declaration.slice(0, colon).trim().toLowerCase(),
+      declaration.slice(colon + 1).trim(),
+    );
+    start = end + 1;
+  };
+  for (let index = 0; index < css.length; index += 1) {
+    const character = css[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (character === "\\" && quote) {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    else if (character === ")") depth = Math.max(0, depth - 1);
+    else if (character === ";" && depth === 0) add(index);
+  }
+  if (start < css.length) add(css.length);
+  return declarations;
+}
+
+function decodeFontDataUrl(source: string): Uint8Array | null {
+  const match = source.match(/^data:([^;,]+);base64,([a-z\d+/=\s]+)$/i);
+  if (!match || !FONT_TYPES.has(match[1].toLowerCase()) ||
+      match[2].length > Math.ceil(MAX_EXTERNAL_ASSET_BYTES * 4 / 3) + 8) return null;
+  try {
+    const binary = atob(match[2].replace(/\s/g, ""));
+    if (binary.length > MAX_EXTERNAL_ASSET_BYTES) return null;
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+function fontWeightDescriptor(value: string | undefined): string {
+  const weight = value?.trim() ?? "normal";
+  return /^(?:normal|bold|[1-9]00(?:\s+[1-9]00)?)$/i.test(weight) ? weight : "normal";
+}
+
+function fontStyleDescriptor(value: string | undefined): string {
+  const style = value?.trim() ?? "normal";
+  return /^(?:normal|italic|oblique(?:\s+-?\d+(?:\.\d+)?deg)?)$/i.test(style)
+    ? style
+    : "normal";
+}
+
+function fontUnicodeRange(value: string | undefined): string | undefined {
+  const range = value?.trim();
+  if (!range || range.length > 512 ||
+      !/^(?:\s*U\+[0-9A-F?]{1,6}(?:-[0-9A-F]{1,6})?\s*)(?:,\s*U\+[0-9A-F?]{1,6}(?:-[0-9A-F]{1,6})?\s*)*$/i.test(range)) {
+    return undefined;
+  }
+  return range;
+}
+
+export async function resolveImportedFontFaces(
+  html: string,
+  css: string,
+  options: { baseUrl?: string; fetcher?: typeof fetch } = {},
+): Promise<ImportedFontResolution> {
+  const context: ResolutionContext = {
+    fetcher: options.fetcher ?? globalThis.fetch.bind(globalThis),
+    ...(options.baseUrl?.trim() ? { baseUrl: options.baseUrl.trim() } : {}),
+    warnings: [],
+    resolvedCount: 0,
+    requestCount: 0,
+    fetchedBytes: 0,
+    imports: 0,
+  };
+  const fontFaces: ResolvedImportedFontFace[] = [];
+  const failedFamilies: string[] = [];
+  if (html.length > MAX_EXTERNAL_HTML_LENGTH || css.length > MAX_EXTERNAL_CSS_LENGTH) {
+    return {
+      fontFaces,
+      failedFamilies,
+      warnings: ["Imported HTML or CSS exceeds the external font loading size limit."],
+    };
+  }
+
+  const { document } = parseImportedHtmlDocument(html);
+  const declaredBase = document.querySelector("base[href]")?.getAttribute("href")?.trim();
+  if (declaredBase) {
+    try {
+      context.baseUrl = new URL(declaredBase, context.baseUrl).href;
+    } catch {
+      addWarning(context, declaredBase, "The document base URL is invalid.");
+    }
+  }
+
+  const downloadedFonts = new Map<string, Uint8Array>();
+  const importedStylesheets = new Set<string>();
+  const processCss = async (
+    source: string,
+    baseUrl: string,
+    importStack = new Set<string>(),
+    depth = 0,
+  ): Promise<void> => {
+    const safeCss = cssWithoutComments(source);
+    for (const match of safeCss.matchAll(/@font-face\s*\{([^{}]*)\}/gi)) {
+      if (fontFaces.length >= MAX_IMPORTED_FONT_FACES) {
+        addWarning(context, "Imported fonts", "The font face limit was reached.");
+        return;
+      }
+      const descriptors = cssDeclarations(match[1]);
+      const familyValue = descriptors.get("font-family")?.trim() ?? "";
+      const family = familyValue.replace(/^(['"])([\s\S]*)\1$/, "$2").trim();
+      const src = descriptors.get("src") ?? "";
+      if (!family || family.length > 120 || !src) {
+        if (family) failedFamilies.push(family);
+        addWarning(context, "Imported @font-face", "A font face is missing a valid family or source.");
+        continue;
+      }
+      const sources = [...src.matchAll(CSS_URL_PATTERN)].map((urlMatch) =>
+        (urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? "").trim(),
+      ).filter(Boolean);
+      let bytes: Uint8Array | undefined;
+      for (const fontSource of sources) {
+        if (/^data:/i.test(fontSource)) {
+          bytes = decodeFontDataUrl(fontSource) ?? undefined;
+          if (!bytes) addWarning(context, family, "The embedded font data is invalid or too large.");
+          if (bytes) break;
+          continue;
+        }
+        let url: URL;
+        try {
+          url = resolveAssetUrl(fontSource, baseUrl || context.baseUrl);
+        } catch {
+          addWarning(context, fontSource, "Only public HTTPS font files can be fetched.");
+          continue;
+        }
+        const cached = downloadedFonts.get(url.href);
+        if (cached) {
+          bytes = cached;
+          break;
+        }
+        const fetched = await fetchAsset(fontSource, context, MAX_EXTERNAL_ASSET_BYTES, baseUrl || context.baseUrl);
+        if (!fetched) continue;
+        if (!FONT_TYPES.has(fetched.asset.mimeType)) {
+          addWarning(context, fetched.url.href, "The response is not a supported web font.");
+          continue;
+        }
+        bytes = fetched.asset.bytes;
+        downloadedFonts.set(fetched.url.href, bytes);
+        break;
+      }
+      if (!bytes) {
+        failedFamilies.push(family);
+        addWarning(context, family, "No supported font source could be loaded; a system fallback will be used.");
+        continue;
+      }
+      fontFaces.push({
+        family,
+        source: bytes,
+        weight: fontWeightDescriptor(descriptors.get("font-weight")),
+        style: fontStyleDescriptor(descriptors.get("font-style")),
+        ...(fontUnicodeRange(descriptors.get("unicode-range"))
+          ? { unicodeRange: fontUnicodeRange(descriptors.get("unicode-range")) }
+          : {}),
+      });
+    }
+
+    if (depth >= MAX_CSS_IMPORT_DEPTH) return;
+    for (const match of safeCss.matchAll(CSS_IMPORT_PATTERN)) {
+      const sourceUrl = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? "").trim();
+      if (!sourceUrl || context.imports >= MAX_CSS_IMPORTS) {
+        addWarning(context, sourceUrl || baseUrl, "CSS font imports exceeded the recursion limit.");
+        continue;
+      }
+      let url: URL;
+      try {
+        url = resolveAssetUrl(sourceUrl, baseUrl || context.baseUrl);
+      } catch {
+        addWarning(context, sourceUrl, "Only public HTTPS font stylesheets can be fetched.");
+        continue;
+      }
+      if (importStack.has(url.href)) {
+        addWarning(context, url.href, "A circular font stylesheet import was skipped.");
+        continue;
+      }
+      if (importedStylesheets.has(url.href)) continue;
+      const fetched = await fetchAsset(sourceUrl, context, MAX_EXTERNAL_CSS_LENGTH, baseUrl || context.baseUrl);
+      if (!fetched) continue;
+      if (fetched.asset.mimeType !== "text/css") {
+        addWarning(context, fetched.url.href, "The imported font stylesheet is not CSS.");
+        continue;
+      }
+      context.imports += 1;
+      importedStylesheets.add(fetched.url.href);
+      await processCss(
+        new TextDecoder().decode(fetched.asset.bytes),
+        fetched.url.href,
+        new Set(importStack).add(fetched.url.href),
+        depth + 1,
+      );
+    }
+  };
+
+  const inlineStyles = Array.from(document.querySelectorAll("style"))
+    .map((style) => style.textContent ?? "");
+  for (const source of [...inlineStyles, css]) {
+    await processCss(source, context.baseUrl ?? "");
+  }
+
+  const stylesheets = Array.from(document.querySelectorAll<HTMLLinkElement>(
+    'link[rel~="stylesheet"][href]',
+  ));
+  for (const link of stylesheets) {
+    const source = link.getAttribute("href")?.trim() ?? "";
+    if (!source) continue;
+    const fetched = await fetchAsset(source, context, MAX_EXTERNAL_CSS_LENGTH);
+    if (!fetched) continue;
+    if (fetched.asset.mimeType !== "text/css") {
+      addWarning(context, fetched.url.href, "The linked font stylesheet is not CSS.");
+      continue;
+    }
+    await processCss(
+      new TextDecoder().decode(fetched.asset.bytes),
+      fetched.url.href,
+      new Set([fetched.url.href]),
+    );
+  }
+  return { fontFaces, failedFamilies, warnings: context.warnings };
 }
 
 function serializeHtml(html: string, document: Document, body: HTMLElement): string {

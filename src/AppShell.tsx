@@ -43,6 +43,7 @@ import type {
   ImportedCodePageRender,
 } from "./layout/ImportCodeDialog";
 import { findRequiredIcons, importHtmlToWidgets } from "./project/htmlImport";
+import { loadImportedFonts } from "./project/importedFonts";
 import {
   getImportedHtmlGeometryUpdates,
   updateImportedHtmlGeometry,
@@ -1045,6 +1046,10 @@ function AppShell() {
       (item) => item.id === useStore.getState().getActiveScreenId(),
     );
     if (!screenBefore) throw new Error("Select a screen before rendering imported code.");
+    const fontLoading = await loadImportedFonts(sourceCode.html, sourceCode.css);
+    const fontWarning = fontLoading.failedFamilies.length > 0 || fontLoading.warnings.length > 0
+      ? "Some imported fonts could not be loaded; system fallbacks are in use."
+      : "";
     // Lay the page out in the real browser engine first, at the screen width and every breakpoint.
     const canvasWidth = screenBefore.device?.width ?? DEFAULT_DEVICE_PRESET.viewport.width;
     const measuredLayouts = await measureImportedLayout(html, css, [
@@ -1196,6 +1201,7 @@ function AppShell() {
           bindingMessage,
           javascriptMessage,
           "Unlocked Calendar element from imported code.",
+          fontWarning,
         ].filter(Boolean).join(" "));
     } else if (newlyUnlockedTools.length > 0) {
       const labels = newlyUnlockedTools.map(
@@ -1205,11 +1211,15 @@ function AppShell() {
         bindingMessage,
         javascriptMessage,
         `Unlocked ${labels.join(", ")} ${labels.length === 1 ? "element" : "elements"} from imported code.`,
+        fontWarning,
       ].filter(Boolean).join(" "));
     } else if (interactionBinding || javascriptListeners.length > 0) {
-      notify([bindingMessage, javascriptMessage].filter(Boolean).join(" "));
+      notify([bindingMessage, javascriptMessage, fontWarning].filter(Boolean).join(" "));
     } else {
-      notify(`Rendered ${importedWidgets.length} elements on the canvas.`);
+      notify([
+        `Rendered ${importedWidgets.length} elements on the canvas.`,
+        fontWarning,
+      ].filter(Boolean).join(" "));
     }
   }, [importCodeGroup, notify, unlockedElementTools]);
 
@@ -1236,9 +1246,14 @@ function AppShell() {
     const toolsToUnlock = new Set<ShapeTool>();
     let navigationRuleCount = 0;
     let convertedListenerCount = 0;
+    const failedFontFamilies = new Set<string>();
+    let fontWarnings = false;
 
     for (const [pageIndex, pageData] of pages.entries()) {
       const { page, code } = pageData;
+      const fontLoading = await loadImportedFonts(page.html, page.css);
+      fontLoading.failedFamilies.forEach((family) => failedFontFamilies.add(family));
+      fontWarnings ||= fontLoading.warnings.length > 0;
       const screenId = screenIds.get(page.id);
       if (!screenId) throw new Error(`Could not allocate a screen for "${page.name}".`);
       const existingScreen = existingScreens.get(page.id);
@@ -1416,7 +1431,13 @@ function AppShell() {
     const listenerMessage = convertedListenerCount > 0
       ? `Converted ${convertedListenerCount} JavaScript ${convertedListenerCount === 1 ? "listener" : "listeners"}.`
       : "";
-    notify(`Imported ${importedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`);
+    const fontWarning = failedFontFamilies.size > 0 || fontWarnings
+      ? "Some imported fonts could not be loaded; system fallbacks are in use."
+      : "";
+    notify([
+      `Imported ${importedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`,
+      fontWarning,
+    ].filter(Boolean).join(" "));
   }, [notify]);
 
   const openImportCode = useCallback(() => {
