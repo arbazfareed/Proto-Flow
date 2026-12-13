@@ -55,6 +55,22 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
 
     const assetResolver = await $('[aria-label="External asset resolver"]');
     const htmlEditor = await $('[aria-label="HTML code"]');
+    const setTextareaValue = async (selector, value) => {
+      await browser.execute((textareaSelector, nextValue) => {
+        const textarea = document.querySelector(textareaSelector);
+        if (!(textarea instanceof HTMLTextAreaElement)) {
+          throw new Error(`Could not find textarea ${textareaSelector}`);
+        }
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+        if (!setter) throw new Error("Could not update the code editor");
+        setter.call(textarea, nextValue);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        textarea.dispatchEvent(new Event("change", { bubbles: true }));
+      }, selector, value);
+      await browser.waitUntil(async () =>
+        await $(selector).getValue() === value,
+      );
+    };
     await htmlEditor.setValue('<img src="http://assets.example.test/photo.png" alt="Photo">');
     await assetResolver.scrollIntoView();
     await $('[aria-label="Resolve external assets"]').click();
@@ -229,7 +245,7 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await $("#import-code-tab-html").click();
     await htmlEditor.setValue('<main><h1 id="desktop-font-title">Windows desktop font</h1></main>');
     await $("#import-code-tab-css").click();
-    await $('[aria-label="CSS code"]').setValue(desktopFontCss);
+    await setTextareaValue('[aria-label="CSS code"]', desktopFontCss);
     await $("#import-code-tab-html").click();
     await $('//button[normalize-space(.)="Render on Canvas"]').click();
     await dialog.waitForDisplayed({ reverse: true });

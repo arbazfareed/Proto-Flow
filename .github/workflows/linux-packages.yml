@@ -93,7 +93,13 @@ jobs:
             deb) apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb dbus ;;
             rpm)
               if command -v dnf >/dev/null; then dnf install -y xorg-x11-server-Xvfb dbus-daemon findutils procps-ng
-              else zypper --non-interactive install xvfb-run dbus-1 findutils procps; fi ;;
+              else
+                for attempt in 1 2 3; do
+                  if zypper --non-interactive install xorg-x11-server-Xvfb dbus-1 findutils procps; then break; fi
+                  if [ "$attempt" -eq 3 ]; then exit 1; fi
+                  sleep 15
+                done
+              fi ;;
             appimage) pacman -Syu --noconfirm xorg-server-xvfb dbus gtk3 nss alsa-lib ;;
           esac
       - uses: actions/checkout@v4
