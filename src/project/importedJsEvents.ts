@@ -27,6 +27,7 @@ const EVENT_NAMES: Record<string, InteractionRule["event"]> = {
   mouseup: "onMouseUp",
   change: "onChange",
   input: "onChange",
+  submit: "onClick",
   load: "onLoad",
   focus: "onFocus",
   blur: "onBlur",
@@ -164,7 +165,13 @@ export function analyzeImportedJsListeners(
       return;
     }
     if (!element) return;
-    const nodeId = nodes.get(element);
+    let nodeId = nodes.get(element);
+    if (eventName === "submit" && element.tagName.toUpperCase() === "FORM") {
+      const submitControl = element.querySelector(
+        'button[type="submit"], button:not([type]), input[type="submit"], input[type="image"]',
+      );
+      if (submitControl) nodeId = nodes.get(submitControl) ?? nodeId;
+    }
     if (!nodeId) return;
 
     const textValue = getTextAssignment(node.arguments[1]);

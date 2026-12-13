@@ -2859,7 +2859,8 @@ function NavigationElementShape({ widget, fill, stroke, strokeWidth }: ShapeComp
       ) : type === "form" ? (
         <Group>
           <KonvaText x={10} y={5} width={widget.width - 20} height={22} text={title} fontSize={12} fontStyle="bold" fill="#334155" verticalAlign="middle" ellipsis perfectDrawEnabled={false} />
-          {[0, 1].map((index) => <Group key={index}><Rect x={10} y={34 + index * 30} width={Math.max(1, widget.width - 20)} height={22} fill="#f8fafc" stroke="#d7d7e0" strokeWidth={1} cornerRadius={4} perfectDrawEnabled={false} /><KonvaText x={16} y={34 + index * 30} width={widget.width - 32} height={22} text={labels[index] ?? `Field ${index + 1}`} fontSize={10} fill="#64748b" verticalAlign="middle" perfectDrawEnabled={false} /></Group>)}
+          {widget.props.previewOnly !== true && [0, 1].map((index) => <Group key={index}><Rect x={10} y={34 + index * 30} width={Math.max(1, widget.width - 20)} height={22} fill="#f8fafc" stroke="#d7d7e0" strokeWidth={1} cornerRadius={4} perfectDrawEnabled={false} /><KonvaText x={16} y={34 + index * 30} width={widget.width - 32} height={22} text={labels[index] ?? `Field ${index + 1}`} fontSize={10} fill="#64748b" verticalAlign="middle" perfectDrawEnabled={false} /></Group>)}
+          {widget.props.previewOnly === true && <KonvaText x={10} y={Math.max(64, widget.height - 18)} width={Math.max(1, widget.width - 20)} height={12} text="Form preview only" fontSize={8} fill="#64748b" verticalAlign="middle" ellipsis perfectDrawEnabled={false} />}
         </Group>
       ) : ["modal", "overlay", "drawer"].includes(type) ? (
         <Group>
