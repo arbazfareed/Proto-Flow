@@ -772,6 +772,14 @@ function mapTagToTool(element: Element): ShapeTool {
 }
 
 function formControlLabel(element: Element): string {
+  const labelledByText = element.getAttribute("aria-labelledby")
+    ?.split(/\s+/)
+    .map((id) => element.ownerDocument.getElementById(id)?.textContent ?? "")
+    .map((text) => text.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ");
+  if (labelledByText) return labelledByText.slice(0, 120);
+
   const ariaLabel = element.getAttribute("aria-label")?.trim();
   if (ariaLabel) return ariaLabel;
 

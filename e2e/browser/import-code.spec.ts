@@ -243,6 +243,8 @@ test("PF-T814 imports safe form previews and maps submit to a ProtoFlow click", 
     <form id="signup" aria-label="Signup" action="https://example.test/submit" method="post">
       <label for="name">Name</label>
       <input id="name" name="name" required placeholder="Your name">
+      <span id="company-label">Company</span>
+      <input id="company" name="company" aria-labelledby="company-label">
       <label for="role">Role</label>
       <select id="role" name="role" required>
         <option value="designer">Designer</option>
@@ -276,12 +278,15 @@ test("PF-T814 imports safe form previews and maps submit to a ProtoFlow click", 
   const formPreview = preview.getByRole("region", { name: "Signup" });
   await expect(formPreview).toContainText("Form preview only");
   await expect(preview.getByRole("textbox", { name: "Name" })).toHaveAttribute("required", "");
+  await expect(preview.getByRole("textbox", { name: "Company" })).toBeVisible();
   await expect(preview.getByRole("combobox", { name: "Role" }).getByRole("option", { name: "Engineer" })).toBeAttached();
   await expect(preview.getByRole("textbox", { name: "Message" })).toHaveValue("Hello");
 
   const requests: string[] = [];
   preview.on("request", (request) => requests.push(request.url()));
-  await preview.getByRole("button", { name: "Send" }).click();
+  const sendButton = preview.getByRole("button", { name: "Send" });
+  await sendButton.focus();
+  await sendButton.press("Enter");
   await expect(preview.getByRole("button", { name: "Sent" })).toBeVisible();
   await expect(preview).toHaveURL(/preview=1/);
   expect(requests).not.toContain("https://example.test/submit");
@@ -314,15 +319,30 @@ test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", 
   const previewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();
   const preview = await previewPromise;
+  const tabPanel = preview.getByRole("tabpanel", { name: "Tab content" });
+  await expect(tabPanel).toBeVisible();
   await expect(preview.getByText("Overview content", { exact: true })).toBeVisible();
   await expect(preview.getByText("Features content", { exact: true })).not.toBeVisible();
-  await preview.getByText("Features", { exact: true }).click();
+  const featuresTab = preview.getByRole("button", { name: "Features" });
+  await expect(featuresTab).toHaveAttribute("aria-pressed", "false");
+  await expect(featuresTab).toHaveAttribute("aria-controls", /^preview-panel-/);
+  await featuresTab.focus();
+  await featuresTab.press("Enter");
+  await expect(featuresTab).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.getByRole("button", { name: "Overview" })).toHaveAttribute("aria-pressed", "false");
   await expect(preview.getByText("Features content", { exact: true })).toBeVisible();
   await expect(preview.getByText("Overview content", { exact: true })).not.toBeVisible();
 
-  await preview.getByText("Show answer", { exact: true }).click();
+  const accordionTrigger = preview.getByRole("button", { name: "Show answer" });
+  await expect(accordionTrigger).toHaveAttribute("aria-expanded", "false");
+  await accordionTrigger.focus();
+  await accordionTrigger.press("Space");
+  await expect(accordionTrigger).toHaveAttribute("aria-expanded", "true");
+  await expect(preview.getByRole("region", { name: "Show answer" })).toBeVisible();
   await expect(preview.getByText("Accordion answer", { exact: true })).toBeVisible();
-  await preview.getByText("Show answer", { exact: true }).click();
+  await accordionTrigger.focus();
+  await accordionTrigger.press("Space");
+  await expect(accordionTrigger).toHaveAttribute("aria-expanded", "false");
   await expect(preview.getByText("Accordion answer", { exact: true })).not.toBeVisible();
   await preview.close();
 });

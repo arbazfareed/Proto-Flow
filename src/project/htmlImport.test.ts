@@ -115,11 +115,16 @@ describe("importHtmlToWidgets", () => {
           <option value="designer">Designer</option>
           <option>Engineer</option>
         </select>
+        <span id="preference-label">Product</span>
+        <span id="preference-description">updates</span>
+        <input id="preferences" name="preferences" type="checkbox"
+          aria-labelledby="preference-label preference-description" aria-label="Ignored fallback">
         <button type="submit">Send</button>
       </form>
     `, "", 1200);
     const form = widgets.find(({ type }) => type === "form");
     const email = widgets.find(({ type, props }) => type === "input" && props.name === "email");
+    const preferences = widgets.find(({ type, props }) => type === "input" && props.name === "preferences");
     const message = widgets.find(({ type, props }) => type === "textarea" && props.name === "message");
     const role = widgets.find(({ type, props }) => type === "select" && props.name === "role");
     const submit = widgets.find(({ type, props }) => type === "button" && props.submitButton === true);
@@ -147,8 +152,10 @@ describe("importHtmlToWidgets", () => {
         { label: "Engineer", value: "Engineer" },
       ],
     });
+    expect(preferences?.props).toMatchObject({ label: "Product updates", type: "checkbox" });
     expect(submit).toMatchObject({ type: "button", props: { label: "Send", submitButton: true } });
-    expect([email, message, role, submit].every((widget) => widget?.groupId === form?.id)).toBe(true);
+    expect([email, message, role, preferences, submit]
+      .every((widget) => widget?.groupId === form?.id)).toBe(true);
   });
 
   it("preserves imported font stacks and appends a system fallback when needed", () => {
@@ -428,6 +435,29 @@ describe("importHtmlToWidgets", () => {
     expect(title.overrides?.mobile?.props?.fontSize).toBe(18);
     expect(title.overrides?.tablet?.props?.fontSize).toBe(26);
     expect(title.overrides?.desktop).toBeUndefined();
+  });
+
+  it("maps responsive rules to the provided project breakpoint identifiers", () => {
+    const html = '<p class="responsive-copy">Responsive text</p>';
+    const css = `
+      .responsive-copy { font-size: 24px; }
+      @media (max-width: 700px) { .responsive-copy { font-size: 12px; } }
+      @media (min-width: 1000px) { .responsive-copy { font-size: 20px; } }
+    `;
+    const breakpoints = [
+      { id: "phone-compact", width: 360 },
+      { id: "project-wide", width: 1280 },
+    ];
+
+    const ast = parseHtmlToAst(html, css, breakpoints);
+    const responsiveText = importHtmlToWidgets(html, css, 900, 0, breakpoints)
+      .find(({ name }) => name === "responsive-copy");
+
+    expect(ast.mediaBreakpoints.map(({ breakpointIds }) => breakpointIds))
+      .toEqual([["phone-compact"], ["project-wide"]]);
+    expect(responsiveText?.props.fontSize).toBe(24);
+    expect(responsiveText?.overrides?.["phone-compact"]?.props?.fontSize).toBe(12);
+    expect(responsiveText?.overrides?.["project-wide"]?.props?.fontSize).toBe(20);
   });
 
   it("maps SVG paths and scales their viewBox onto the canvas", () => {

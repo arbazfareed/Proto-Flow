@@ -29,6 +29,26 @@ describe("imported page links", () => {
     ]);
   });
 
+  it("normalizes extensionless links and index.htm directory paths", () => {
+    expect(findImportedPageNavigationLinks([
+      {
+        id: "home",
+        name: "Home",
+        path: "site/index.htm",
+        html: '<a href="./about">About</a>',
+      },
+      {
+        id: "about",
+        name: "About",
+        path: "site/about/index.htm",
+        html: '<a href="../">Home</a>',
+      },
+    ])).toEqual([
+      { sourcePageId: "home", nodeId: "node-1", targetPageId: "about" },
+      { sourcePageId: "about", nodeId: "node-1", targetPageId: "home" },
+    ]);
+  });
+
   it("rejects duplicate or non-local page paths", () => {
     expect(() => validateImportedPagePaths([
       ...pages,

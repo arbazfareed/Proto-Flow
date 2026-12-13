@@ -944,6 +944,9 @@
 .preview-widget { display:flex; align-items:flex-start; color:#24212b; cursor:default; }
 .preview-widget:focus-visible,.preview-widget-label:focus-within { outline:2px solid #8b69ed; outline-offset:2px; }
 .preview-widget:not(.is-button) { cursor:pointer; }
+.preview-imported-tab-trigger,.preview-imported-accordion-trigger { appearance:none; border:0; padding:0; font:inherit; cursor:pointer; }
+.preview-imported-tab-trigger { background:transparent; }
+.preview-imported-accordion-trigger { color:inherit; background:transparent; text-align:left; }
 .preview-screen[data-input-mode="touch"] .preview-widget { touch-action:none; }
 .preview-screen[data-input-mode="mouse"] .preview-widget { touch-action:manipulation; }
 .preview-screen[data-input-mode="both"] .preview-widget { touch-action:none; }

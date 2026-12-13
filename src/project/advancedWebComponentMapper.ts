@@ -294,9 +294,28 @@ function applyAccordion(
   const closedState: DynamicPanelState = {
     id: crypto.randomUUID(),
     name: "Closed",
-    widgets: [{ ...summary, groupId: root.id }],
+    widgets: [{
+      ...summary,
+      groupId: root.id,
+      props: {
+        ...summary.props,
+        importedAccordionTrigger: true,
+        importedAccordionExpanded: false,
+        importedAccordionPanelId: root.id,
+      },
+    }],
   };
-  const openSummary = { ...summary, id: crypto.randomUUID(), groupId: root.id };
+  const openSummary = {
+    ...summary,
+    id: crypto.randomUUID(),
+    groupId: root.id,
+    props: {
+      ...summary.props,
+      importedAccordionTrigger: true,
+      importedAccordionExpanded: true,
+      importedAccordionPanelId: root.id,
+    },
+  };
   const openState: DynamicPanelState = {
     id: crypto.randomUUID(),
     name: "Open",
@@ -311,7 +330,15 @@ function applyAccordion(
   const states = [closedState, openState];
   const activeStateId = pattern.isOpen ? openState.id : closedState.id;
   const panel = withPanelStates(
-    { ...root, type: "dynamic-panel", props: { ...root.props, label: "" } },
+    {
+      ...root,
+      type: "dynamic-panel",
+      props: {
+        ...root.props,
+        label: pattern.name,
+        importedAccordionPanel: true,
+      },
+    },
     states,
     activeStateId,
   );
@@ -362,12 +389,31 @@ function applyTabs(
 
   const selectedIndex = pattern.tabs.findIndex(({ selected }) => selected);
   const activeIndex = selectedIndex < 0 ? 0 : selectedIndex;
+  const triggers = pattern.tabs.map((tab) =>
+    tab.triggerSourceKeys
+      .map((sourceKey) => widgets.find((widget) => importedSourceKey(widget) === sourceKey))
+      .find((widget) => widget !== undefined),
+  );
+  const tabTriggers = triggers.filter((trigger): trigger is Widget => trigger !== undefined);
+  if (
+    tabTriggers.length !== pattern.tabs.length ||
+    new Set(tabTriggers.map((trigger) => trigger.id)).size !== pattern.tabs.length
+  ) return undefined;
+  const interactions = pattern.tabs.map((_tab, index) => ({
+    triggerWidgetId: tabTriggers[index].id,
+    panelId,
+    stateId: stateIds[index],
+  }));
   const panel = withPanelStates(
     {
       ...panelRoot,
       id: panelId,
       type: "dynamic-panel",
-      props: removeImportedNodeId({ ...panelRoot, id: panelId }),
+      props: {
+        ...removeImportedNodeId({ ...panelRoot, id: panelId }),
+        label: "Tab content",
+        importedTabPanel: true,
+      },
     },
     states,
     stateIds[activeIndex],
@@ -382,24 +428,27 @@ function applyTabs(
   const insertionIndex = Math.min(...panelRoots.map((root) =>
     widgets.findIndex(({ id }) => id === root.id),
   ));
-  const nextWidgets = widgets.filter((widget) => !removedIds.has(widget.id));
+  const triggerStates = new Map(interactions.map(({ triggerWidgetId, stateId }) => [
+    triggerWidgetId,
+    stateId,
+  ]));
+  const nextWidgets = widgets
+    .filter((widget) => !removedIds.has(widget.id))
+    .map((widget) => {
+      const stateId = triggerStates.get(widget.id);
+      return stateId
+        ? {
+            ...widget,
+            props: {
+              ...widget.props,
+              importedTabPanelId: panel.id,
+              importedTabStateId: stateId,
+            },
+          }
+        : widget;
+    });
   nextWidgets.splice(insertionIndex, 0, panel);
 
-  const interactions = pattern.tabs.flatMap((tab, index) => {
-    const trigger = tab.triggerSourceKeys
-      .map((sourceKey) => widgets.find((widget) => importedSourceKey(widget) === sourceKey))
-      .find((widget) => widget !== undefined);
-    if (!trigger) return [];
-    return [{
-      triggerWidgetId: trigger.id,
-      panelId: panel.id,
-      stateId: stateIds[index],
-    }];
-  });
-  if (
-    interactions.length !== pattern.tabs.length ||
-    new Set(interactions.map(({ triggerWidgetId }) => triggerWidgetId)).size !== pattern.tabs.length
-  ) return undefined;
   return { widgets: nextWidgets, interactions };
 }
 

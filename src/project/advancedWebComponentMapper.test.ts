@@ -72,10 +72,21 @@ describe("mapAdvancedWebComponents", () => {
     expect(panel.type).toBe("dynamic-panel");
     expect(states.map(({ name }) => name)).toEqual(["Closed", "Open"]);
     expect(states[0].widgets.map(({ props }) => props.text)).toEqual(["Shipping details"]);
+    expect(states[0].widgets[0].props).toMatchObject({
+      importedAccordionTrigger: true,
+      importedAccordionExpanded: false,
+      importedAccordionPanelId: panel.id,
+    });
     expect(states[1].widgets.map(({ props }) => props.text)).toEqual([
       "Shipping details",
       "Orders ship in two business days.",
     ]);
+    expect(states[1].widgets[0].props).toMatchObject({
+      importedAccordionTrigger: true,
+      importedAccordionExpanded: true,
+      importedAccordionPanelId: panel.id,
+    });
+    expect(panel.props.importedAccordionPanel).toBe(true);
     expect(states[0].widgets[0].id).not.toBe(states[1].widgets[0].id);
     expect(mapping.interactions).toEqual([
       {
@@ -131,8 +142,15 @@ describe("mapAdvancedWebComponents", () => {
     const panel = mapping.widgets.find(({ type }) => type === "dynamic-panel");
     const states = panel ? getPanelStates(panel) : [];
     const ids = collectWidgetsDeep(mapping.widgets).map(({ id }) => id);
+    const featuresTrigger = mapping.widgets.find(({ props }) =>
+      props.importedTabStateId === states[1]?.id,
+    );
 
     expect(states.map(({ name }) => name)).toEqual(["Alpha", "Beta"]);
+    expect(panel?.props.importedTabPanel).toBe(true);
+    expect(featuresTrigger?.props.importedTabPanelId).toBe(panel?.id);
+    expect(featuresTrigger?.props.importedTabStateId).toBe(states[1]?.id);
+    expect(featuresTrigger?.type).toBe("paragraph");
     expect(mapping.interactions).toHaveLength(2);
     expect(mapping.interactions.map(({ triggerWidgetId }) => triggerWidgetId))
       .toEqual(expect.arrayContaining(mapping.widgets
