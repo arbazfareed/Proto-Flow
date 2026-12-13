@@ -7,7 +7,12 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { findRequiredIcons, parseImportedMediaBreakpoints } from "../project/htmlImport";
+import {
+  findRepeatedHtmlSubtrees,
+  findRequiredIcons,
+  parseImportedMediaBreakpoints,
+} from "../project/htmlImport";
+import { analyzeAdvancedWebComponents } from "../project/advancedWebComponentMapper";
 import { extractImportedCode } from "../project/importedCode";
 import {
   analyzeImportedJsListeners,
@@ -50,6 +55,22 @@ export interface ImportedCodePageRender {
   sourceCode: ImportedCode;
 }
 
+export interface ImportConversionOptions {
+  dynamicPanels: boolean;
+  sharedSymbols: boolean;
+}
+
+interface ImportReviewSummary {
+  pageCount: number;
+  tabs: number;
+  accordions: number;
+  repeatedComponents: Array<{
+    label: string;
+    pageNames: string[];
+    nodeCount: number;
+  }>;
+}
+
 interface ImportCodeDialogProps {
   initialCode?: ImportedCode | null;
   initialPages?: ImportedCodePage[] | null;
@@ -64,8 +85,12 @@ interface ImportCodeDialogProps {
     interactionBinding: ImportedDomInteractionBinding | null,
     javascriptListeners: ImportedJsListenerSuggestion[],
     sourceCode: ImportedCode,
+    conversionOptions: ImportConversionOptions,
   ) => void | Promise<void>;
-  onRenderPages?: (pages: ImportedCodePageRender[]) => void | Promise<void>;
+  onRenderPages?: (
+    pages: ImportedCodePageRender[],
+    conversionOptions: ImportConversionOptions,
+  ) => void | Promise<void>;
 }
 
 const INITIAL_HTML = `<main class="card">
@@ -205,6 +230,11 @@ export function ImportCodeDialog({
   const [previewDocument, setPreviewDocument] = useState("");
   const [error, setError] = useState("");
   const [rendering, setRendering] = useState(false);
+  const [reviewSummary, setReviewSummary] = useState<ImportReviewSummary | null>(null);
+  const [conversionOptions, setConversionOptions] = useState<ImportConversionOptions>({
+    dynamicPanels: false,
+    sharedSymbols: false,
+  });
   const previewNonce = useMemo(() => crypto.randomUUID(), []);
   const [designTokensByPage, setDesignTokensByPage] =
     useState<Record<string, ImportedDesignTokens>>({});
@@ -328,7 +358,48 @@ export function ImportCodeDialog({
     }
   };
 
-  const handleRender = async () => {
+  const handleReview = () => {
+    setError("");
+    try {
+      const pageSources = pages.map((page) => {
+        const externalCode = getExternalCode(page.html, page.css, page.javascript);
+        const extracted = extractImportedCode(page.html, externalCode.css, externalCode.javascript);
+        return {
+          page,
+          code: { html: extracted.html, css: extracted.css },
+          patterns: analyzeAdvancedWebComponents(extracted.html),
+        };
+      });
+      const repeatedComponents = pages.length > 1
+        ? findRepeatedHtmlSubtrees(pageSources.map(({ code }) => code))
+        : [];
+      const summary: ImportReviewSummary = {
+        pageCount: pages.length,
+        tabs: pageSources.reduce((count, item) => count + item.patterns.tabs, 0),
+        accordions: pageSources.reduce((count, item) => count + item.patterns.accordions, 0),
+        repeatedComponents: repeatedComponents.map((candidate) => {
+          const firstOccurrence = candidate.occurrences[0];
+          const pageNames = [...new Set(candidate.occurrences.flatMap(({ pageIndex }) =>
+            pages[pageIndex] ? [pages[pageIndex].name || `Page ${pageIndex + 1}`] : [],
+          ))];
+          return {
+            label: firstOccurrence ? `<${firstOccurrence.elementName}>` : "Repeated HTML block",
+            pageNames,
+            nodeCount: candidate.nodeCount,
+          };
+        }),
+      };
+      setConversionOptions({
+        dynamicPanels: summary.tabs + summary.accordions > 0,
+        sharedSymbols: summary.repeatedComponents.length > 0,
+      });
+      setReviewSummary(summary);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The import could not be analyzed.");
+    }
+  };
+
+  const handleImport = async () => {
     if (rendering) return;
     setError("");
     setRendering(true);
@@ -371,7 +442,7 @@ export function ImportCodeDialog({
         if (!onRenderPages) {
           throw new Error("Multi-page import is not available in this workspace.");
         }
-        await onRenderPages(renderPages);
+        await onRenderPages(renderPages, conversionOptions);
       } else {
         const [page] = renderPages;
         onDraftChange?.(page.sourceCode);
@@ -381,6 +452,7 @@ export function ImportCodeDialog({
           page.interactionBinding,
           page.javascriptListeners,
           page.sourceCode,
+          conversionOptions,
         );
       }
       onClose();
@@ -578,7 +650,7 @@ export function ImportCodeDialog({
           </button>
         </header>
 
-        <div className="import-code-split">
+        <div className="import-code-split" hidden={reviewSummary !== null}>
           <section className="import-code-editor" aria-label="Code editor">
             <div className="import-code-page-toolbar">
               <div className="import-code-page-tabs" role="tablist" aria-label="Imported pages">
@@ -859,6 +931,83 @@ export function ImportCodeDialog({
           </section>
         </div>
 
+        {reviewSummary && (
+          <section className="import-code-review" aria-label="Import review">
+            <div className="import-code-review-heading">
+              <span className="eyebrow">PF-T817 IMPORT REVIEW</span>
+              <h3>Review before importing</h3>
+              <p>
+                Analyzed {reviewSummary.pageCount} {reviewSummary.pageCount === 1 ? "page" : "pages"}.
+                Choose which supported structures to convert; other content remains separate.
+              </p>
+            </div>
+            <fieldset className="import-code-review-options">
+              <legend>Optional conversions</legend>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={conversionOptions.dynamicPanels}
+                  disabled={reviewSummary.tabs + reviewSummary.accordions === 0 || rendering}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setConversionOptions((current) => ({ ...current, dynamicPanels: checked }));
+                  }}
+                />
+                <span>
+                  <strong>Convert tabs and accordions to Dynamic Panels</strong>
+                  <small>
+                    Detected {reviewSummary.tabs} tab {reviewSummary.tabs === 1 ? "set" : "sets"} and{" "}
+                    {reviewSummary.accordions} {reviewSummary.accordions === 1 ? "accordion" : "accordions"}.
+                    Unrecognized patterns stay as regular imported elements.
+                  </small>
+                </span>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={conversionOptions.sharedSymbols}
+                  disabled={reviewSummary.repeatedComponents.length === 0 || rendering}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setConversionOptions((current) => ({ ...current, sharedSymbols: checked }));
+                  }}
+                />
+                <span>
+                  <strong>Extract repeated blocks as shared Symbols</strong>
+                  <small>
+                    Found {reviewSummary.repeatedComponents.length} repeated HTML{" "}
+                    {reviewSummary.repeatedComponents.length === 1 ? "candidate" : "candidates"} across imported pages.
+                    Candidates that do not match on the canvas remain separate.
+                  </small>
+                </span>
+              </label>
+            </fieldset>
+            <section className="import-code-review-candidates" aria-label="Repeated component candidates">
+              <h4>Potential shared components</h4>
+              {reviewSummary.repeatedComponents.length > 0 ? (
+                <>
+                  <ul>
+                    {reviewSummary.repeatedComponents.slice(0, 12).map((candidate, index) => (
+                      <li key={`${candidate.label}:${candidate.pageNames.join(",")}:${index}`}>
+                        <strong>{candidate.label}</strong>
+                        <span>{candidate.pageNames.join(", ")} · {candidate.nodeCount} HTML elements</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {reviewSummary.repeatedComponents.length > 12 && (
+                    <p>{reviewSummary.repeatedComponents.length - 12} more candidates found.</p>
+                  )}
+                </>
+              ) : (
+                <p>No repeated blocks with matching markup and computed styles were found on multiple pages.</p>
+              )}
+            </section>
+            <p className="import-code-review-limit">
+              Custom JavaScript behavior, backend logic, and unsupported CSS/layout are not converted by this review.
+            </p>
+          </section>
+        )}
+
         <footer className="import-code-footer">
           {error && <p className="import-code-error" role="alert">{error}</p>}
           {unsupportedMediaQueries.length > 0 && (
@@ -876,13 +1025,33 @@ export function ImportCodeDialog({
               </ul>
             </section>
           )}
-          <p>Scripts cannot access ProtoFlow or make network requests from this preview.</p>
-          <div>
-            <button className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button className="button button-primary" onClick={() => void handleRender()} disabled={rendering} aria-busy={rendering}>
-              {rendering ? "Rendering…" : "Render on Canvas"}
-            </button>
-          </div>
+          {!reviewSummary ? (
+            <>
+              <p>Scripts cannot access ProtoFlow or make network requests from this preview.</p>
+              <div>
+                <button className="button button-secondary" onClick={onClose}>Cancel</button>
+                <button className="button button-primary" onClick={handleReview} disabled={rendering}>
+                  Review import
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>Review the detected conversions before updating the canvas.</p>
+              <div>
+                <button
+                  className="button button-secondary"
+                  onClick={() => setReviewSummary(null)}
+                  disabled={rendering}
+                >
+                  Back to code
+                </button>
+                <button className="button button-primary" onClick={() => void handleImport()} disabled={rendering} aria-busy={rendering}>
+                  {rendering ? "Importing…" : "Import selected"}
+                </button>
+              </div>
+            </>
+          )}
         </footer>
       </section>
     </div>

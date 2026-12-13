@@ -85,6 +85,12 @@ For example, an imported page with the path `about.html` can be linked with `<a 
 
 When the same HTML subtree, attributes, and computed styles appear on at least two imported pages, ProtoFlow can convert the repeated block into a shared Symbol. Editing the Symbol master updates its instances across those pages. Blocks that differ in markup or computed styling may not match and remain separate.
 
+## Review conversions before importing (PF-T817)
+
+Choose **Review import** to see detected tab/accordion patterns and repeated HTML candidates before changing the canvas. The review lists candidate element types and the pages where repeated blocks occur. Use the checkboxes to enable or skip Dynamic Panel conversion and shared Symbol extraction for the import.
+
+The counts are detections, not guarantees: a pattern may remain a regular widget if its canvas structure cannot be mapped, and repeated blocks may remain separate if their imported widgets do not match. The completion notification reports what was converted and what stayed separate. Unrecognized JavaScript-driven controls, backend logic, and unsupported CSS/layout are not converted.
+
 ## Interactions and JavaScript events
 
 Use **Inspect elements** in the live preview to select an HTML node and bind its click to navigation to another project screen. The saved rule references the canvas widget and imported DOM node; edit it in the Interactions inspector and run it in ProtoFlow Preview.

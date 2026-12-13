@@ -1,5 +1,5 @@
 import { expect, test } from "playwright/test";
-import { startWorkspace } from "./workspace";
+import { reviewAndImportCode, startWorkspace } from "./workspace";
 
 test("PF-T807 inspects an imported DOM node, binds navigation, and fires it in preview", async ({
   page,
@@ -29,7 +29,7 @@ test("PF-T807 inspects an imported DOM node, binds navigation, and fires it in p
   await expect(destinationId).not.toBe("");
   await domInspector.getByRole("button", { name: "Bind onClick navigation" }).click();
   await expect(domInspector).toContainText(`onClick navigates to ${destinationName}`);
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast")).toContainText("Bound node-1 onClick");
 

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "playwright/test";
-import { startWorkspace } from "./workspace";
+import { reviewAndImportCode, startWorkspace } from "./workspace";
 
 const HTML = `<header class="nav">
   <div class="logo">Brightly</div>
@@ -49,7 +49,7 @@ test("imported HTML and CSS keep the browser's layout, responsiveness and two-wa
   await htmlEditor.fill(HTML);
   await page.getByRole("tab", { name: "CSS" }).click();
   await page.getByRole("textbox", { name: "CSS code" }).fill(CSS);
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
 
   const previewPromise = page.waitForEvent("popup");
@@ -112,7 +112,7 @@ test("imported HTML and CSS keep the browser's layout, responsiveness and two-wa
 
   // Code → canvas: editing the code and rendering again updates the design.
   await htmlEditor.fill(HTML.replace("Start free", "Get started"));
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   const editedPreviewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();

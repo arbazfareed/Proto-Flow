@@ -40,6 +40,12 @@ export async function startWorkspace(
   );
 }
 
+export async function reviewAndImportCode(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Review import" }).click();
+  await expect(page.getByRole("region", { name: "Import review" })).toBeVisible();
+  await page.getByRole("button", { name: "Import selected" }).click();
+}
+
 export async function finishFirstLaunch(page: Page): Promise<void> {
   await expect(page.getByRole("dialog", { name: "Choose what you share" })).toBeVisible();
   await page.getByRole("button", { name: "Continue with both off" }).click();

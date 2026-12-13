@@ -31,11 +31,12 @@ describe("PF-T816 Windows desktop imported components", () => {
         <p>Accordion answer</p>
       </details>
     `);
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await dialog.waitForDisplayed({ reverse: true });
     await browser.waitUntil(async () =>
       (await $(".toast").getText()).includes(
-        "Converted 2 imported tab or accordion patterns into interactive Dynamic Panels.",
+        "Converted 2 of 2 detected tab or accordion patterns to Dynamic Panels; 0 remained regular widgets.",
       ),
     );
 

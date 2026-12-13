@@ -1,6 +1,6 @@
 import { expect, test } from "playwright/test";
 import { PNG } from "pngjs";
-import { startWorkspace } from "./workspace";
+import { reviewAndImportCode, startWorkspace } from "./workspace";
 
 test("PF-T809 resolves external CSS, JavaScript, and images before canvas import", async ({
   page,
@@ -74,7 +74,7 @@ test("PF-T809 resolves external CSS, JavaScript, and images before canvas import
     name: "Convert click listener on #save to ProtoFlow rule",
   }).click();
 
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   const previewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();

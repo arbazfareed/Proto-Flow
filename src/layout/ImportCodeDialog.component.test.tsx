@@ -2,7 +2,10 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/render";
 import { ImportCodeDialog, compileSandboxDocument } from "./ImportCodeDialog";
-import type { ImportedCodePageRender } from "./ImportCodeDialog";
+import type {
+  ImportedCodePageRender,
+  ImportConversionOptions,
+} from "./ImportCodeDialog";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -44,7 +47,8 @@ describe("ImportCodeDialog", () => {
     const html = screen.getByRole("textbox", { name: "HTML code" });
     fireEvent.change(html, { target: { value: "<h1>Canvas import</h1>" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Render on Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
     expect(onRenderOnCanvas).toHaveBeenCalledWith({
       html: "<h1>Canvas import</h1>",
       css: "h1 { color: red; }",
@@ -54,12 +58,15 @@ describe("ImportCodeDialog", () => {
     }, null, [], expect.objectContaining({
       html: "<h1>Canvas import</h1>",
       css: "h1 { color: red; }",
-    }));
+    }), { dynamicPanels: false, sharedSymbols: false });
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   it("keeps each page's code separate and submits all pages for multi-page import", async () => {
-    const onRenderPages = vi.fn((_pages: ImportedCodePageRender[]) => {});
+    const onRenderPages = vi.fn((
+      _pages: ImportedCodePageRender[],
+      _conversionOptions: ImportConversionOptions,
+    ) => {});
     const onRenderOnCanvas = vi.fn();
     renderWithProviders(
       <ImportCodeDialog
@@ -98,9 +105,11 @@ describe("ImportCodeDialog", () => {
       target: { value: 'document.body.dataset.page = "about";' },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Render on Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
     await waitFor(() => expect(onRenderPages).toHaveBeenCalledOnce());
-    const [pages] = onRenderPages.mock.calls[0];
+    const [pages, conversionOptions] = onRenderPages.mock.calls[0];
+    expect(conversionOptions).toEqual({ dynamicPanels: false, sharedSymbols: false });
     expect(pages).toHaveLength(2);
     expect(pages[0]).toMatchObject({
       page: { path: "index.html" },
@@ -119,6 +128,60 @@ describe("ImportCodeDialog", () => {
       sourceCode: { javascript: 'document.body.dataset.page = "about";' },
     });
     expect(onRenderOnCanvas).not.toHaveBeenCalled();
+  });
+
+  it("summarizes detected conversions and passes the user's opt-outs to import", async () => {
+    const onRenderPages = vi.fn((
+      _pages: ImportedCodePageRender[],
+      _conversionOptions: ImportConversionOptions,
+    ) => {});
+    renderWithProviders(
+      <ImportCodeDialog
+        screens={[]}
+        sourceScreenId="source"
+        onClose={vi.fn()}
+        onRenderOnCanvas={vi.fn()}
+        onRenderPages={onRenderPages}
+      />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "HTML code" }), {
+      target: {
+        value: '<header><a href="about.html">About</a></header><details><summary>More</summary><p>Details</p></details>',
+      },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "CSS" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "CSS code" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Page" }));
+    fireEvent.click(screen.getByRole("tab", { name: "HTML" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "HTML code" }), {
+      target: {
+        value: '<header><a href="about.html">About</a></header><main><h1>About</h1></main>',
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+
+    expect(screen.getByRole("region", { name: "Import review" })).toHaveTextContent("1 accordion");
+    expect(screen.getByRole("region", { name: "Import review" })).toHaveTextContent("2 repeated HTML candidates");
+    const panelsOption = screen.getByRole("checkbox", {
+      name: /Convert tabs and accordions to Dynamic Panels/,
+    });
+    const symbolsOption = screen.getByRole("checkbox", {
+      name: /Extract repeated blocks as shared Symbols/,
+    });
+    expect(panelsOption).toBeChecked();
+    expect(symbolsOption).toBeChecked();
+    fireEvent.click(panelsOption);
+    fireEvent.click(symbolsOption);
+    fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
+
+    await waitFor(() => expect(onRenderPages).toHaveBeenCalledOnce());
+    expect(onRenderPages.mock.calls[0][1]).toEqual({
+      dynamicPanels: false,
+      sharedSymbols: false,
+    });
   });
 
   it("extracts embedded document CSS and JavaScript for the sandbox preview", async () => {
@@ -193,7 +256,8 @@ describe("ImportCodeDialog", () => {
     });
     expect(convert).toBeEnabled();
     fireEvent.click(convert);
-    fireEvent.click(screen.getByRole("button", { name: "Render on Canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
 
     expect(onRenderOnCanvas).toHaveBeenCalledWith(
       expect.objectContaining({ html: '<button id="save">Save</button>' }),
@@ -209,6 +273,7 @@ describe("ImportCodeDialog", () => {
           event.currentTarget.textContent = "Saved";
         });`,
       }),
+      { dynamicPanels: false, sharedSymbols: false },
     );
   });
 
@@ -365,14 +430,15 @@ describe("ImportCodeDialog", () => {
     expect(screen.getByLabelText("Required icons")).toHaveTextContent("Calendar");
   });
 
-  it("keeps the dialog open and announces import errors", () => {
+  it("keeps the dialog open and announces import errors", async () => {
     const onRenderOnCanvas = vi.fn(() => {
       throw new Error("Nothing importable.");
     });
     renderWithProviders(<ImportCodeDialog screens={[]} sourceScreenId="source" onClose={vi.fn()} onRenderOnCanvas={onRenderOnCanvas} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Render on Canvas" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Nothing importable.");
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Nothing importable."));
     expect(screen.getByRole("dialog", { name: "Import code" })).toBeVisible();
   });
 });
