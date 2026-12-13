@@ -298,6 +298,7 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
 
     await $('[aria-label="Import Code"]').click();
     const homePage = `<!doctype html><html><head><title>Home</title></head><body>
+      <header class="site-nav"><a href="about.html">About</a></header>
       <main><h1>Home page</h1><a href="about.html">Read about</a></main>
     </body></html>`;
     const replaceInputValue = async (selector, value) => {
@@ -318,6 +319,9 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
       });
     };
     await setTextareaValue('[aria-label="HTML code"]', homePage);
+    await $("#import-code-tab-css").click();
+    await setTextareaValue('[aria-label="CSS code"]', "");
+    await $("#import-code-tab-html").click();
     await replaceInputValue('[aria-label="Imported page name"]', "Home");
     await replaceInputValue('[aria-label="Imported page path"]', "index.html");
     await $('//button[normalize-space(.)="Add Page"]').click();
@@ -325,10 +329,35 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await replaceInputValue('[aria-label="Imported page path"]', "about.html");
     await setTextareaValue(
       '[aria-label="HTML code"]',
-      '<!doctype html><html><head><title>About</title></head><body><main><h1>About page</h1><a href="index.html">Back home</a></main></body></html>',
+      '<!doctype html><html><head><title>About</title></head><body><header class="site-nav"><a href="about.html">About</a></header><main><h1>About page</h1><a href="index.html">Back home</a></main></body></html>',
     );
+    await $("#import-code-tab-css").click();
+    await setTextareaValue('[aria-label="CSS code"]', "");
+    await $("#import-code-tab-html").click();
     await $('//button[normalize-space(.)="Render on Canvas"]').click();
     await dialog.waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () => (await $(".toast").getText()).includes("Imported 2 pages."));
+    const importToast = await $(".toast").getText();
+    if (!importToast.includes("Converted 1 repeated HTML component to shared Symbols.")) {
+      throw new Error(`Repeated HTML extraction was not reported: ${importToast}`);
+    }
+    await $('//button[@role="tab" and normalize-space(.)="Elements"]').click();
+    await browser.waitUntil(async () =>
+      await $('[aria-label="Symbols"] .symbol-count').isExisting(),
+    );
+    expect(await $('[aria-label="Symbols"] .symbol-count').getText()).toBe("1");
+    const symbolItem = await $('[aria-label="Symbols"] .symbol-library-item');
+    await symbolItem.scrollIntoView();
+    await symbolItem.waitForDisplayed();
+    expect(await $$('[aria-label="Symbols"] .symbol-library-item')).toHaveLength(1);
+    await $('[aria-label="Symbols"] [aria-label^="Edit Imported"]').click();
+    const symbolEditor = await $('[role="dialog"][aria-label^="Edit Imported"]');
+    const symbolText = await symbolEditor.$(".symbol-editor-widgets input:not([type=color])");
+    await browser.waitUntil(async () => await symbolText.getValue() === "About");
+    await symbolText.setValue("Shared navigation");
+    await symbolEditor.$("button.button-primary").click();
+    await symbolEditor.waitForDisplayed({ reverse: true });
+
     const screensSection = await $('section[aria-label="Screens"]');
     await screensSection.scrollIntoView();
     const homeScreen = await $('//span[contains(@class,"page-item-name") and normalize-space(.)="Home"]');

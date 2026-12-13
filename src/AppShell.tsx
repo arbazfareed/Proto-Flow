@@ -49,6 +49,7 @@ import {
   updateImportedHtmlGeometry,
 } from "./project/importedCodeSync";
 import { getImportedElementTools } from "./project/importedElementTools";
+import { extractRepeatedHtmlSymbols } from "./project/repeatedHtmlSymbols";
 
 // B24: dialogs that open on demand are loaded the first time they are needed, so their code (and heavy
 // libraries such as the JavaScript parser for Import code and the collaboration libraries) is not part of the
@@ -1387,24 +1388,31 @@ function AppShell() {
       importedScreens.push(screen);
     }
 
+    const extraction = extractRepeatedHtmlSymbols(
+      importedScreens,
+      pages.map(({ code }) => code),
+      initialState.project.symbols,
+    );
+    const completedScreens = extraction.screens;
     const state = useStore.getState();
     if (state.project.id !== initialState.project.id) {
       throw new Error("The active project changed before the pages could be imported. Please try again.");
     }
-    const importedScreensById = new Map(importedScreens.map((screen) => [screen.id, screen]));
+    const importedScreensById = new Map(completedScreens.map((screen) => [screen.id, screen]));
     const existingScreenIds = new Set(state.project.screens.map((screen) => screen.id));
     const nextScreens = [
       ...state.project.screens.map((screen) => importedScreensById.get(screen.id) ?? screen),
-      ...importedScreens.filter((screen) => !existingScreenIds.has(screen.id)),
+      ...completedScreens.filter((screen) => !existingScreenIds.has(screen.id)),
     ];
     state.setProject({
       ...state.project,
       updatedAt: new Date().toISOString(),
       screens: nextScreens,
-      startScreenId: importedScreens[0].id,
+      symbols: extraction.symbols,
+      startScreenId: completedScreens[0].id,
     });
-    state.setActiveScreen(importedScreens[0].id);
-    state.select(importedScreens[0].widgets.map((widget) => widget.id));
+    state.setActiveScreen(completedScreens[0].id);
+    state.select(completedScreens[0].widgets.map((widget) => widget.id));
     setImportCodeGroup(null);
     setImportCodeDraft(null);
     setImportCodePagesDraft(pages.map(({ page }) => page));
@@ -1427,7 +1435,10 @@ function AppShell() {
       ? "Some imported fonts could not be loaded; system fallbacks are in use."
       : "";
     notify([
-      `Imported ${importedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`,
+      `Imported ${completedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`,
+      extraction.extractedComponentCount > 0
+        ? `Converted ${extraction.extractedComponentCount} repeated HTML ${extraction.extractedComponentCount === 1 ? "component" : "components"} to shared Symbols.`
+        : "",
       unlockMessage,
       fontWarning,
     ].filter(Boolean).join(" "));

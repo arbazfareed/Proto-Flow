@@ -339,6 +339,57 @@ test("PF-T810 imports multiple HTML pages as screens and links imported navigati
   await expect(screens.getByRole("option", { name: /About/ })).toHaveCount(1);
 });
 
+test("PF-T815 extracts repeated page components into editable shared Symbols", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  const htmlEditor = page.getByRole("textbox", { name: "HTML code" });
+  const sharedHeader = '<header class="site-nav"><a href="about.html">About</a></header>';
+  await htmlEditor.fill(`${sharedHeader}<main><h1>Home page</h1></main>`);
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await page.getByRole("textbox", { name: "CSS code" }).fill("");
+  await page.getByRole("tab", { name: "HTML" }).click();
+  await page.getByRole("textbox", { name: "Imported page name" }).fill("Home");
+  await page.getByRole("textbox", { name: "Imported page path" }).fill("index.html");
+  await page.getByRole("button", { name: "Add Page" }).click();
+  await page.getByRole("textbox", { name: "Imported page name" }).fill("About");
+  await page.getByRole("textbox", { name: "Imported page path" }).fill("about.html");
+  await htmlEditor.fill(`${sharedHeader}<main><h1>About page</h1></main>`);
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await page.getByRole("textbox", { name: "CSS code" }).fill("");
+  await page.getByRole("tab", { name: "HTML" }).click();
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator(".toast"))
+    .toContainText("Converted 1 repeated HTML component to shared Symbols.");
+
+  const symbolLibrary = page.locator(".symbol-library");
+  await expect(symbolLibrary.locator(".symbol-library-item")).toHaveCount(1);
+  await symbolLibrary.getByRole("button", { name: /^Edit Imported/ }).click();
+  const symbolEditor = page.getByRole("dialog", { name: /Edit Imported .* master/ });
+  const textInput = symbolEditor.getByRole("textbox", { name: "Text" });
+  await expect(textInput).toHaveValue("About");
+  await textInput.fill("Shared navigation");
+  await symbolEditor.getByRole("button", { name: "Save master" }).click();
+  await expect(symbolEditor).not.toBeVisible();
+
+  const previewPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Open preview" }).click();
+  const preview = await previewPromise;
+  const screenPicker = preview.getByLabel("Preview screen", { exact: true });
+  const homeScreenId = await screenPicker.inputValue();
+  await expect(preview.getByText("Shared navigation", { exact: true })).toBeVisible();
+  await preview.getByText("Shared navigation", { exact: true }).click();
+  await expect(preview.getByRole("heading", { name: "About page" })).toBeVisible();
+  await screenPicker.selectOption(homeScreenId);
+  await expect(preview.getByText("Shared navigation", { exact: true })).toBeVisible();
+  await screenPicker.selectOption({ label: "About" });
+  await expect(preview.getByText("Shared navigation", { exact: true })).toBeVisible();
+  await preview.close();
+});
+
 test("PF-T811 imports media queries and reapplies styles for the active breakpoint", async ({ page }) => {
   await startWorkspace(page, "Blank project");
   await page.getByRole("button", { name: "Import Code" }).click();

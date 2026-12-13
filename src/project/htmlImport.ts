@@ -63,6 +63,19 @@ export interface ImportedMediaBreakpoint {
   supported: boolean;
 }
 
+export interface RepeatedHtmlSubtreeOccurrence {
+  pageIndex: number;
+  sourceKey: string;
+  tagName: string;
+  elementName: string;
+}
+
+export interface RepeatedHtmlSubtree {
+  signature: string;
+  nodeCount: number;
+  occurrences: RepeatedHtmlSubtreeOccurrence[];
+}
+
 const TAILWIND_COLORS: Record<string, string> = {
   "gray-100": "#f3f4f6",
   "gray-200": "#e5e7eb",
@@ -1176,6 +1189,7 @@ function renderElementTree(
         { x: viewBoxX, y: viewBoxY, width: viewBoxWidth, height: viewBoxHeight },
       );
       if (pathWidget) {
+        pathWidget.props.importedSourceKey = `${sourceKey}.path.${pathIndex}`;
         state.widgets.push(pathWidget);
         state.sourceKeys.push(`${sourceKey}.path.${pathIndex}`);
       }
@@ -1271,6 +1285,7 @@ function renderElementTree(
     )
     : undefined;
   if (widget) {
+    widget.props.importedSourceKey = sourceKey;
     state.widgets.push(widget);
     state.sourceKeys.push(sourceKey);
   }
@@ -1309,6 +1324,7 @@ function renderElementTree(
       ownId,
     );
     if (textWidget) {
+      textWidget.props.importedSourceKey = `${sourceKey}.text`;
       state.widgets.push(textWidget);
       state.sourceKeys.push(`${sourceKey}.text`);
     }
@@ -1498,6 +1514,173 @@ export function parseHtmlToAst(
     requiredIcons: [...requiredIcons],
     truncated,
   };
+}
+
+interface ImportedElementText {
+  kind: "text";
+  value: string;
+}
+
+interface ImportedElementChild {
+  kind: "element";
+  value: ImportedElementRecord;
+}
+
+type ImportedElementRecordChild = ImportedElementText | ImportedElementChild;
+
+interface ImportedElementRecord {
+  occurrence: RepeatedHtmlSubtreeOccurrence;
+  fingerprint: string;
+  attributes: string;
+  computedStyles: string;
+  children: ImportedElementRecordChild[];
+  nodeCount: number;
+}
+
+function stableHtmlImportValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableHtmlImportValue).join(",")}]`;
+  }
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.entries(value)
+      .sort(([first], [second]) => first.localeCompare(second))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${stableHtmlImportValue(entry)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function fingerprintHtmlImportValue(value: string): string {
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b9;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value.charCodeAt(index);
+    first = Math.imul(first ^ character, 0x01000193);
+    second = Math.imul(second ^ character, 0x85ebca6b);
+  }
+  return `${(first >>> 0).toString(36)}-${(second >>> 0).toString(36)}-${value.length.toString(36)}`;
+}
+
+function sameImportedElementTree(
+  first: ImportedElementRecord,
+  second: ImportedElementRecord,
+): boolean {
+  if (
+    first.fingerprint !== second.fingerprint ||
+    first.occurrence.tagName !== second.occurrence.tagName ||
+    first.attributes !== second.attributes ||
+    first.computedStyles !== second.computedStyles ||
+    first.children.length !== second.children.length
+  ) {
+    return false;
+  }
+
+  return first.children.every((child, index) => {
+    const candidate = second.children[index];
+    if (child.kind !== candidate.kind) return false;
+    return child.kind === "text"
+      ? candidate.kind === "text" && child.value === candidate.value
+      : candidate.kind === "element" && sameImportedElementTree(child.value, candidate.value);
+  });
+}
+
+export function findRepeatedHtmlSubtrees(
+  pages: readonly { html: string; css: string }[],
+): RepeatedHtmlSubtree[] {
+  const groups: Array<{
+    representative: ImportedElementRecord;
+    occurrences: RepeatedHtmlSubtreeOccurrence[];
+  }> = [];
+  const groupsByFingerprint = new Map<string, typeof groups>();
+
+  for (const [pageIndex, page] of pages.entries()) {
+    const ast = parseHtmlToAst(page.html, page.css);
+    const nodesBySourceKey = new Map(ast.nodes.map((node) => [node.sourceKey, node]));
+    const { html } = extractImportedCode(page.html, page.css);
+    const { body } = parseImportedHtmlDocument(html);
+    const records: ImportedElementRecord[] = [];
+
+    const collect = (element: Element, sourceKey: string): ImportedElementRecord | null => {
+      if (SKIPPED_TAGS.has(element.tagName.toUpperCase()) || element.hasAttribute("hidden")) {
+        return null;
+      }
+      const node = nodesBySourceKey.get(sourceKey);
+      if (!node) return null;
+
+      const children: ImportedElementRecordChild[] = [];
+      let childElementIndex = 0;
+      for (const child of Array.from(element.childNodes)) {
+        if (child.nodeType === 1) {
+          const childSourceKey = `${sourceKey}.${childElementIndex}`;
+          childElementIndex += 1;
+          const childRecord = collect(child as Element, childSourceKey);
+          if (childRecord) children.push({ kind: "element", value: childRecord });
+        } else if (child.nodeType === 3) {
+          const text = (child.textContent ?? "").replace(/\s+/g, " ");
+          if (text.trim()) children.push({ kind: "text", value: text });
+        }
+      }
+
+      const attributes = stableHtmlImportValue(
+        Array.from(element.attributes)
+          .map(({ name, value }) => [name, value])
+          .sort(([first], [second]) => String(first).localeCompare(String(second))),
+      );
+      const computedStyles = stableHtmlImportValue(node.computedStyles);
+      const fingerprint = fingerprintHtmlImportValue(stableHtmlImportValue([
+        node.tagName,
+        attributes,
+        computedStyles,
+        children.map((child) =>
+          child.kind === "text"
+            ? ["text", child.value]
+            : ["element", child.value.fingerprint],
+        ),
+      ]));
+      const record: ImportedElementRecord = {
+        occurrence: { pageIndex, sourceKey, tagName: node.tagName, elementName: node.elementName },
+        fingerprint,
+        attributes,
+        computedStyles,
+        children,
+        nodeCount: 1 + children.reduce(
+          (count, child) => count + (child.kind === "element" ? child.value.nodeCount : 0),
+          0,
+        ),
+      };
+      records.push(record);
+      return record;
+    };
+
+    for (const [index, element] of Array.from(body.children).entries()) {
+      collect(element, `body.${index}`);
+    }
+
+    for (const record of records) {
+      let candidates = groupsByFingerprint.get(record.fingerprint);
+      if (!candidates) {
+        candidates = [];
+        groupsByFingerprint.set(record.fingerprint, candidates);
+      }
+      let group = candidates.find((candidate) =>
+        sameImportedElementTree(candidate.representative, record),
+      );
+      if (!group) {
+        group = { representative: record, occurrences: [] };
+        groups.push(group);
+        candidates.push(group);
+      }
+      group.occurrences.push(record.occurrence);
+    }
+  }
+
+  return groups
+    .filter((group) => new Set(group.occurrences.map(({ pageIndex }) => pageIndex)).size >= 2)
+    .map((group) => ({
+      signature: group.representative.fingerprint,
+      nodeCount: group.representative.nodeCount,
+      occurrences: group.occurrences,
+    }));
 }
 
 export function findRequiredIcons(html: string): Pick<ImportedHtmlAst, "requiredIcons" | "truncated"> {
