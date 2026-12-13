@@ -49,7 +49,7 @@ import {
   importHtmlToWidgets,
 } from "./project/htmlImport";
 import {
-  analyzeAdvancedWebComponents,
+  getAdvancedWebComponentCandidates,
   mapAdvancedWebComponents,
 } from "./project/advancedWebComponentMapper";
 import { collectWidgetsDeep, mapWidgetsDeep } from "./project/dynamicPanels";
@@ -1052,6 +1052,7 @@ function AppShell() {
     interactionBinding: ImportedDomInteractionBinding | null,
     javascriptListeners: ImportedJsListenerSuggestion[],
     sourceCode: ImportedCode,
+    pageId: string,
     conversionOptions: ImportConversionOptions,
   ) => {
     const screenBefore = useStore.getState().project.screens.find(
@@ -1109,11 +1110,17 @@ function AppShell() {
         props: { ...widget.props, importedCodeId: groupId },
       };
     });
-    const detectedPatterns = analyzeAdvancedWebComponents(html);
-    const detectedPatternCount = detectedPatterns.tabs + detectedPatterns.accordions;
-    const advancedMapping = conversionOptions.dynamicPanels
-      ? mapAdvancedWebComponents(html, importedWidgetRoots)
-      : { widgets: importedWidgetRoots, interactions: [], convertedCount: 0 };
+    const detectedCandidates = getAdvancedWebComponentCandidates(html);
+    const detectedPatternCount = detectedCandidates.length;
+    const selectedPatternKeys = new Set(
+      conversionOptions.dynamicPanelSourceKeysByPageId[pageId] ?? [],
+    );
+    const selectedPatternCount = detectedCandidates.filter(({ sourceKey }) =>
+      selectedPatternKeys.has(sourceKey),
+    ).length;
+    const advancedMapping = mapAdvancedWebComponents(html, importedWidgetRoots, {
+      selectedSourceKeys: selectedPatternKeys,
+    });
     const importedWidgets = advancedMapping.widgets;
     const importedWidgetTree = collectWidgetsDeep(importedWidgets);
     const importedRules: ReturnType<typeof createInteractionRule>[] = [];
@@ -1237,11 +1244,11 @@ function AppShell() {
     const unlockMessage = newlyUnlockedTools.length > 0
       ? `Unlocked ${newlyUnlockedTools.length} new ${newlyUnlockedTools.length === 1 ? "element" : "elements"} from imported code.`
       : "";
-    const componentMessage = detectedPatternCount > 0
-      ? conversionOptions.dynamicPanels
-        ? `Converted ${advancedMapping.convertedCount} of ${detectedPatternCount} detected tab or accordion patterns to Dynamic Panels; ${detectedPatternCount - advancedMapping.convertedCount} remained regular widgets.`
-        : `Kept ${detectedPatternCount} detected tab or accordion patterns as regular widgets (conversion was turned off).`
-      : "";
+    const componentMessage = detectedPatternCount === 0
+      ? ""
+      : selectedPatternCount === 0
+        ? `Skipped all ${detectedPatternCount} detected tab or accordion patterns; they remained regular widgets.`
+        : `Converted ${advancedMapping.convertedCount} of ${selectedPatternCount} selected tab or accordion patterns to Dynamic Panels; ${detectedPatternCount - selectedPatternCount} were not selected and ${selectedPatternCount - advancedMapping.convertedCount} selected candidates remained regular widgets.`;
     if (unlockMessage || interactionBinding || javascriptListeners.length > 0 || componentMessage) {
       notify([bindingMessage, javascriptMessage, unlockMessage, componentMessage, fontWarning].filter(Boolean).join(" "));
     } else {
@@ -1280,6 +1287,7 @@ function AppShell() {
     let convertedListenerCount = 0;
     let convertedComponentCount = 0;
     let detectedComponentCount = 0;
+    let selectedComponentCount = 0;
     const failedFontFamilies = new Set<string>();
     let fontWarnings = false;
 
@@ -1336,11 +1344,17 @@ function AppShell() {
           },
         };
       });
-      const detectedPatterns = analyzeAdvancedWebComponents(code.html);
-      detectedComponentCount += detectedPatterns.tabs + detectedPatterns.accordions;
-      const advancedMapping = conversionOptions.dynamicPanels
-        ? mapAdvancedWebComponents(code.html, importedWidgetRoots)
-        : { widgets: importedWidgetRoots, interactions: [], convertedCount: 0 };
+      const detectedCandidates = getAdvancedWebComponentCandidates(code.html);
+      detectedComponentCount += detectedCandidates.length;
+      const selectedPatternKeys = new Set(
+        conversionOptions.dynamicPanelSourceKeysByPageId[page.id] ?? [],
+      );
+      selectedComponentCount += detectedCandidates.filter(({ sourceKey }) =>
+        selectedPatternKeys.has(sourceKey),
+      ).length;
+      const advancedMapping = mapAdvancedWebComponents(code.html, importedWidgetRoots, {
+        selectedSourceKeys: selectedPatternKeys,
+      });
       convertedComponentCount += advancedMapping.convertedCount;
       const retainedWidgets = existingScreen?.widgets.filter((widget) =>
         !previousImportedRoots.some((previous) => previous.id === widget.id),
@@ -1467,20 +1481,20 @@ function AppShell() {
       importedScreens.push(screen);
     }
 
-    const repeatedComponentCandidateCount = findRepeatedHtmlSubtrees(
+    const repeatedComponentCandidates = findRepeatedHtmlSubtrees(
       pages.map(({ code }) => code),
+    );
+    const repeatedComponentCandidateCount = repeatedComponentCandidates.length;
+    const selectedSignatures = new Set(conversionOptions.repeatedHtmlSignatures);
+    const selectedRepeatedComponentCount = repeatedComponentCandidates.filter(({ signature }) =>
+      selectedSignatures.has(signature),
     ).length;
-    const extraction = conversionOptions.sharedSymbols
-      ? extractRepeatedHtmlSymbols(
-          importedScreens,
-          pages.map(({ code }) => code),
-          initialState.project.symbols,
-        )
-      : {
-          screens: importedScreens,
-          symbols: initialState.project.symbols,
-          extractedComponentCount: 0,
-        };
+    const extraction = extractRepeatedHtmlSymbols(
+      importedScreens,
+      pages.map(({ code }) => code),
+      initialState.project.symbols,
+      { selectedSignatures },
+    );
     const completedScreens = extraction.screens;
     const state = useStore.getState();
     if (state.project.id !== initialState.project.id) {
@@ -1510,11 +1524,11 @@ function AppShell() {
     const listenerMessage = convertedListenerCount > 0
       ? `Converted ${convertedListenerCount} JavaScript ${convertedListenerCount === 1 ? "listener" : "listeners"}.`
       : "";
-    const componentMessage = detectedComponentCount > 0
-      ? conversionOptions.dynamicPanels
-        ? `Converted ${convertedComponentCount} of ${detectedComponentCount} detected tab or accordion patterns to Dynamic Panels; ${detectedComponentCount - convertedComponentCount} remained regular widgets.`
-        : `Kept ${detectedComponentCount} detected tab or accordion patterns as regular widgets (conversion was turned off).`
-      : "";
+    const componentMessage = detectedComponentCount === 0
+      ? ""
+      : selectedComponentCount === 0
+        ? `Skipped all ${detectedComponentCount} detected tab or accordion patterns; they remained regular widgets.`
+        : `Converted ${convertedComponentCount} of ${selectedComponentCount} selected tab or accordion patterns to Dynamic Panels; ${detectedComponentCount - selectedComponentCount} were not selected and ${selectedComponentCount - convertedComponentCount} selected candidates remained regular widgets.`;
     const newlyUnlockedTools = [...toolsToUnlock].filter(
       (tool) => !unlockedElementTools.includes(tool),
     );
@@ -1530,9 +1544,9 @@ function AppShell() {
     notify([
       `Imported ${completedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}${componentMessage ? ` ${componentMessage}` : ""}`,
       repeatedComponentCandidateCount > 0
-        ? conversionOptions.sharedSymbols
-          ? `Created ${extraction.extractedComponentCount} of ${repeatedComponentCandidateCount} repeated HTML candidates as shared Symbols; ${repeatedComponentCandidateCount - extraction.extractedComponentCount} remained separate.`
-          : `Kept ${repeatedComponentCandidateCount} repeated HTML candidates separate (Symbol extraction was turned off).`
+        ? selectedRepeatedComponentCount === 0
+          ? `Skipped all ${repeatedComponentCandidateCount} repeated HTML candidates; they remained separate.`
+          : `Created ${extraction.extractedComponentCount} of ${selectedRepeatedComponentCount} selected repeated HTML candidates as shared Symbols; ${repeatedComponentCandidateCount - selectedRepeatedComponentCount} were not selected and ${selectedRepeatedComponentCount - extraction.extractedComponentCount} selected candidates remained separate.`
         : "",
       unlockMessage,
       fontWarning,

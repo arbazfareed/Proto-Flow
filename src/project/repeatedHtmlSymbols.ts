@@ -203,12 +203,15 @@ export function extractRepeatedHtmlSymbols(
   screens: readonly Screen[],
   pages: readonly { html: string; css: string }[],
   existingSymbols: readonly SymbolDefinition[],
+  options?: { selectedSignatures?: ReadonlySet<string> },
 ): ExtractRepeatedHtmlSymbolsResult {
   if (screens.length !== pages.length) {
     throw new Error("Imported screens and page sources must have the same length.");
   }
 
-  const occurrences = findRepeatedHtmlSubtrees(pages);
+  const occurrences = findRepeatedHtmlSubtrees(pages).filter((candidate) =>
+    !options?.selectedSignatures || options.selectedSignatures.has(candidate.signature),
+  );
   const nextScreens = [...screens];
   const nextSymbols = [...existingSymbols];
   const selectedOccurrences = new Map<number, string[]>();

@@ -12,7 +12,10 @@ import {
   findRequiredIcons,
   parseImportedMediaBreakpoints,
 } from "../project/htmlImport";
-import { analyzeAdvancedWebComponents } from "../project/advancedWebComponentMapper";
+import {
+  getAdvancedWebComponentCandidates,
+  type AdvancedWebComponentCandidate,
+} from "../project/advancedWebComponentMapper";
 import { extractImportedCode } from "../project/importedCode";
 import {
   analyzeImportedJsListeners,
@@ -56,15 +59,18 @@ export interface ImportedCodePageRender {
 }
 
 export interface ImportConversionOptions {
-  dynamicPanels: boolean;
-  sharedSymbols: boolean;
+  dynamicPanelSourceKeysByPageId: Record<string, string[]>;
+  repeatedHtmlSignatures: string[];
 }
 
 interface ImportReviewSummary {
   pageCount: number;
-  tabs: number;
-  accordions: number;
+  dynamicPanels: Array<AdvancedWebComponentCandidate & {
+    pageId: string;
+    pageName: string;
+  }>;
   repeatedComponents: Array<{
+    signature: string;
     label: string;
     pageNames: string[];
     nodeCount: number;
@@ -85,6 +91,7 @@ interface ImportCodeDialogProps {
     interactionBinding: ImportedDomInteractionBinding | null,
     javascriptListeners: ImportedJsListenerSuggestion[],
     sourceCode: ImportedCode,
+    pageId: string,
     conversionOptions: ImportConversionOptions,
   ) => void | Promise<void>;
   onRenderPages?: (
@@ -232,8 +239,8 @@ export function ImportCodeDialog({
   const [rendering, setRendering] = useState(false);
   const [reviewSummary, setReviewSummary] = useState<ImportReviewSummary | null>(null);
   const [conversionOptions, setConversionOptions] = useState<ImportConversionOptions>({
-    dynamicPanels: false,
-    sharedSymbols: false,
+    dynamicPanelSourceKeysByPageId: {},
+    repeatedHtmlSignatures: [],
   });
   const previewNonce = useMemo(() => crypto.randomUUID(), []);
   const [designTokensByPage, setDesignTokensByPage] =
@@ -367,7 +374,7 @@ export function ImportCodeDialog({
         return {
           page,
           code: { html: extracted.html, css: extracted.css },
-          patterns: analyzeAdvancedWebComponents(extracted.html),
+          candidates: getAdvancedWebComponentCandidates(extracted.html),
         };
       });
       const repeatedComponents = pages.length > 1
@@ -375,14 +382,20 @@ export function ImportCodeDialog({
         : [];
       const summary: ImportReviewSummary = {
         pageCount: pages.length,
-        tabs: pageSources.reduce((count, item) => count + item.patterns.tabs, 0),
-        accordions: pageSources.reduce((count, item) => count + item.patterns.accordions, 0),
+        dynamicPanels: pageSources.flatMap(({ page, candidates }) =>
+          candidates.map((candidate) => ({
+            ...candidate,
+            pageId: page.id,
+            pageName: page.name || page.path,
+          })),
+        ),
         repeatedComponents: repeatedComponents.map((candidate) => {
           const firstOccurrence = candidate.occurrences[0];
           const pageNames = [...new Set(candidate.occurrences.flatMap(({ pageIndex }) =>
             pages[pageIndex] ? [pages[pageIndex].name || `Page ${pageIndex + 1}`] : [],
           ))];
           return {
+            signature: candidate.signature,
             label: firstOccurrence ? `<${firstOccurrence.elementName}>` : "Repeated HTML block",
             pageNames,
             nodeCount: candidate.nodeCount,
@@ -390,13 +403,71 @@ export function ImportCodeDialog({
         }),
       };
       setConversionOptions({
-        dynamicPanels: summary.tabs + summary.accordions > 0,
-        sharedSymbols: summary.repeatedComponents.length > 0,
+        dynamicPanelSourceKeysByPageId: Object.fromEntries(pageSources.map(({ page, candidates }) => [
+          page.id,
+          candidates.map(({ sourceKey }) => sourceKey),
+        ])),
+        repeatedHtmlSignatures: summary.repeatedComponents.map(({ signature }) => signature),
       });
       setReviewSummary(summary);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The import could not be analyzed.");
     }
+  };
+
+  const setDynamicPanelCandidateSelected = (
+    pageId: string,
+    sourceKey: string,
+    selected: boolean,
+  ) => {
+    setConversionOptions((current) => {
+      const currentKeys = current.dynamicPanelSourceKeysByPageId[pageId] ?? [];
+      const nextKeys = selected
+        ? [...new Set([...currentKeys, sourceKey])]
+        : currentKeys.filter((key) => key !== sourceKey);
+      return {
+        ...current,
+        dynamicPanelSourceKeysByPageId: {
+          ...current.dynamicPanelSourceKeysByPageId,
+          [pageId]: nextKeys,
+        },
+      };
+    });
+  };
+
+  const setAllDynamicPanelCandidates = (selected: boolean) => {
+    if (!reviewSummary) return;
+    const candidatesByPage = new Map<string, string[]>();
+    for (const candidate of reviewSummary.dynamicPanels) {
+      const sourceKeys = candidatesByPage.get(candidate.pageId) ?? [];
+      sourceKeys.push(candidate.sourceKey);
+      candidatesByPage.set(candidate.pageId, sourceKeys);
+    }
+    setConversionOptions((current) => ({
+      ...current,
+      dynamicPanelSourceKeysByPageId: selected
+        ? Object.fromEntries(candidatesByPage)
+        : {},
+    }));
+  };
+
+  const setAllRepeatedComponents = (selected: boolean) => {
+    if (!reviewSummary) return;
+    setConversionOptions((current) => ({
+      ...current,
+      repeatedHtmlSignatures: selected
+        ? reviewSummary.repeatedComponents.map(({ signature }) => signature)
+        : [],
+    }));
+  };
+
+  const setRepeatedComponentSelected = (signature: string, selected: boolean) => {
+    setConversionOptions((current) => ({
+      ...current,
+      repeatedHtmlSignatures: selected
+        ? [...new Set([...current.repeatedHtmlSignatures, signature])]
+        : current.repeatedHtmlSignatures.filter((item) => item !== signature),
+    }));
   };
 
   const handleImport = async () => {
@@ -452,6 +523,7 @@ export function ImportCodeDialog({
           page.interactionBinding,
           page.javascriptListeners,
           page.sourceCode,
+          page.page.id,
           conversionOptions,
         );
       }
@@ -934,74 +1006,117 @@ export function ImportCodeDialog({
         {reviewSummary && (
           <section className="import-code-review" aria-label="Import review">
             <div className="import-code-review-heading">
-              <span className="eyebrow">PF-T817 IMPORT REVIEW</span>
+              <span className="eyebrow">PF-T818 IMPORT REVIEW</span>
               <h3>Review before importing</h3>
               <p>
                 Analyzed {reviewSummary.pageCount} {reviewSummary.pageCount === 1 ? "page" : "pages"}.
                 Choose which supported structures to convert; other content remains separate.
               </p>
             </div>
-            <fieldset className="import-code-review-options">
-              <legend>Optional conversions</legend>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={conversionOptions.dynamicPanels}
-                  disabled={reviewSummary.tabs + reviewSummary.accordions === 0 || rendering}
-                  onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    setConversionOptions((current) => ({ ...current, dynamicPanels: checked }));
-                  }}
-                />
-                <span>
-                  <strong>Convert tabs and accordions to Dynamic Panels</strong>
-                  <small>
-                    Detected {reviewSummary.tabs} tab {reviewSummary.tabs === 1 ? "set" : "sets"} and{" "}
-                    {reviewSummary.accordions} {reviewSummary.accordions === 1 ? "accordion" : "accordions"}.
-                    Unrecognized patterns stay as regular imported elements.
-                  </small>
-                </span>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={conversionOptions.sharedSymbols}
-                  disabled={reviewSummary.repeatedComponents.length === 0 || rendering}
-                  onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    setConversionOptions((current) => ({ ...current, sharedSymbols: checked }));
-                  }}
-                />
-                <span>
-                  <strong>Extract repeated blocks as shared Symbols</strong>
-                  <small>
-                    Found {reviewSummary.repeatedComponents.length} repeated HTML{" "}
-                    {reviewSummary.repeatedComponents.length === 1 ? "candidate" : "candidates"} across imported pages.
-                    Candidates that do not match on the canvas remain separate.
-                  </small>
-                </span>
-              </label>
-            </fieldset>
-            <section className="import-code-review-candidates" aria-label="Repeated component candidates">
-              <h4>Potential shared components</h4>
+            <section className="import-code-review-candidate-group" aria-label="Dynamic Panel candidates">
+              <div className="import-code-review-candidate-heading">
+                <h4>Tabs and accordions ({reviewSummary.dynamicPanels.length})</h4>
+                <div>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setAllDynamicPanelCandidates(true)}
+                    disabled={reviewSummary.dynamicPanels.length === 0 || rendering}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setAllDynamicPanelCandidates(false)}
+                    disabled={reviewSummary.dynamicPanels.length === 0 || rendering}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              {reviewSummary.dynamicPanels.length > 0 ? (
+                <ul>
+                  {reviewSummary.dynamicPanels.map((candidate) => (
+                    <li key={`${candidate.pageId}:${candidate.sourceKey}`}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label={`Convert ${candidate.type === "tabs" ? "tab set" : "accordion"} "${candidate.label}" on ${candidate.pageName}`}
+                          checked={(conversionOptions.dynamicPanelSourceKeysByPageId[candidate.pageId] ?? [])
+                            .includes(candidate.sourceKey)}
+                          disabled={rendering}
+                          onChange={(event) => setDynamicPanelCandidateSelected(
+                            candidate.pageId,
+                            candidate.sourceKey,
+                            event.currentTarget.checked,
+                          )}
+                        />
+                        <span>
+                          <strong>{candidate.type === "tabs" ? "Tab set" : "Accordion"}: {candidate.label}</strong>
+                          <small>{candidate.pageName}</small>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No supported tab or accordion patterns were detected.</p>
+              )}
+            </section>
+            <section className="import-code-review-candidate-group" aria-label="Repeated component candidates">
+              <div className="import-code-review-candidate-heading">
+                <h4>Repeated HTML blocks ({reviewSummary.repeatedComponents.length})</h4>
+                <div>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setAllRepeatedComponents(true)}
+                    disabled={reviewSummary.repeatedComponents.length === 0 || rendering}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setAllRepeatedComponents(false)}
+                    disabled={reviewSummary.repeatedComponents.length === 0 || rendering}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
               {reviewSummary.repeatedComponents.length > 0 ? (
-                <>
-                  <ul>
-                    {reviewSummary.repeatedComponents.slice(0, 12).map((candidate, index) => (
-                      <li key={`${candidate.label}:${candidate.pageNames.join(",")}:${index}`}>
-                        <strong>{candidate.label}</strong>
-                        <span>{candidate.pageNames.join(", ")} · {candidate.nodeCount} HTML elements</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {reviewSummary.repeatedComponents.length > 12 && (
-                    <p>{reviewSummary.repeatedComponents.length - 12} more candidates found.</p>
-                  )}
-                </>
+                <ul>
+                  {reviewSummary.repeatedComponents.map((candidate) => (
+                    <li key={candidate.signature}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label={`Create Symbol from ${candidate.label} on ${candidate.pageNames.join(", ")}`}
+                          value={candidate.signature}
+                          checked={conversionOptions.repeatedHtmlSignatures.includes(candidate.signature)}
+                          disabled={rendering}
+                          onChange={(event) => setRepeatedComponentSelected(
+                            candidate.signature,
+                            event.currentTarget.checked,
+                          )}
+                        />
+                        <span>
+                          <strong>{candidate.label}</strong>
+                          <small>{candidate.pageNames.join(", ")} · {candidate.nodeCount} HTML elements</small>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
               ) : (
                 <p>No repeated blocks with matching markup and computed styles were found on multiple pages.</p>
               )}
             </section>
+            <p className="import-code-review-note">
+              Nested repeated blocks can overlap. If a larger selected block is converted, an overlapping nested candidate may stay separate.
+            </p>
             <p className="import-code-review-limit">
               Custom JavaScript behavior, backend logic, and unsupported CSS/layout are not converted by this review.
             </p>

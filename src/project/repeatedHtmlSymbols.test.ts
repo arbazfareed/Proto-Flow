@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { importHtmlToWidgets, parseHtmlToAst } from "./htmlImport";
+import {
+  findRepeatedHtmlSubtrees,
+  importHtmlToWidgets,
+  parseHtmlToAst,
+} from "./htmlImport";
 import { createInteractionRule } from "./interactions";
 import type { Screen, Widget } from "./schema";
 import { extractRepeatedHtmlSymbols } from "./repeatedHtmlSymbols";
@@ -100,6 +104,25 @@ describe("repeated imported HTML symbols", () => {
     expect(result.screens.every((screen) =>
       screen.widgets.every((widget) => widget.type !== "symbol-instance"),
     )).toBe(true);
+  });
+
+  it("extracts only repeated blocks whose signatures were selected", () => {
+    const candidates = findRepeatedHtmlSubtrees(pages);
+    const largestCandidate = candidates.reduce((largest, candidate) =>
+      candidate.nodeCount > largest.nodeCount ? candidate : largest,
+    );
+    const screens = pages.map((page, index) =>
+      createImportedScreen(page.html, index + 1, `screen-${index + 1}`),
+    );
+
+    const result = extractRepeatedHtmlSymbols(screens, pages, [], {
+      selectedSignatures: new Set([largestCandidate.signature]),
+    });
+
+    expect(result.extractedComponentCount).toBe(1);
+    expect(result.symbols).toHaveLength(1);
+    expect(result.symbols[0].widgets[0].props.importedHtmlSignature)
+      .toBe(largestCandidate.signature);
   });
 
   it("reuses the same shared Symbol when imported pages are rendered again", () => {
