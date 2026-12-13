@@ -4,6 +4,7 @@ import type { Breakpoint, Widget, WidgetOverride } from "./schema";
 import { BREAKPOINT_PRESETS } from "./responsive";
 import { extractImportedCode, parseImportedHtmlDocument } from "./importedCode";
 import type { MeasuredLayout } from "./htmlLayoutMeasure";
+import { getAdvancedWebComponentRenderSourceKeys } from "./advancedWebComponentMapper";
 
 const MAX_HTML_LENGTH = 200_000;
 const MAX_CSS_LENGTH = 100_000;
@@ -12,11 +13,11 @@ const MAX_AST_NODES = 2_000;
 const SKIPPED_TAGS = new Set(["HEAD", "SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "SVG"]);
 const SEMANTIC_TAGS = new Set([
   "H1", "H2", "H3", "H4", "H5", "H6", "P", "BUTTON", "A", "INPUT",
-  "TEXTAREA", "SELECT", "LI", "BLOCKQUOTE", "PRE", "CODE", "IMG", "AUDIO", "VIDEO", "IFRAME",
+  "TEXTAREA", "SELECT", "LI", "SUMMARY", "BLOCKQUOTE", "PRE", "CODE", "IMG", "AUDIO", "VIDEO", "IFRAME",
 ]);
 const LAYOUT_TAGS = new Set([
   "BODY", "MAIN", "DIV", "SECTION", "ARTICLE", "HEADER", "FOOTER", "NAV",
-  "FORM", "UL", "OL", "FIGURE", "ASIDE", "TABLE", "THEAD", "TBODY", "TFOOT", "TR",
+  "FORM", "UL", "OL", "FIGURE", "ASIDE", "DETAILS", "TABLE", "THEAD", "TBODY", "TFOOT", "TR",
 ]);
 const INHERITED_STYLE_PROPERTIES = [
   "color",
@@ -1124,16 +1125,20 @@ function renderElementTree(
     sourceKeys: string[];
     nextZIndex: number;
     astNodesBySourceKey: ReadonlyMap<string, ImportedHtmlNode>;
+    forceVisibleSourceKeys: string[];
   },
   allocatedWidth?: number,
   sourceKey = "root",
 ): number {
   const tag = element.tagName.toUpperCase();
+  const forceVisible = state.forceVisibleSourceKeys.some((key) =>
+    sourceKey === key || sourceKey.startsWith(`${key}.`),
+  );
   if (
     state.widgets.length >= MAX_IMPORTED_WIDGETS ||
     depth > 32 ||
     (SKIPPED_TAGS.has(tag) && tag !== "SVG") ||
-    element.hasAttribute("hidden")
+    (element.hasAttribute("hidden") && !forceVisible)
   ) return y;
 
   const declarations = declarationsFor(element, rules);
@@ -1145,7 +1150,10 @@ function renderElementTree(
     ),
     ...declarations,
   };
-  if (styles.display === "none") return y;
+  if (styles.display === "none") {
+    if (!forceVisible) return y;
+    delete styles.display;
+  }
 
   if (tag === "SVG") {
     const viewBox = element.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number) ?? [];
@@ -1470,13 +1478,20 @@ export function parseHtmlToAst(
   if (extracted.css.length > MAX_CSS_LENGTH) throw new Error("CSS import is limited to 100 KB.");
   const { body } = parseImportedHtmlDocument(extracted.html);
   const rules = parseCssRules(extracted.css);
+  const forceVisibleSourceKeys = getAdvancedWebComponentRenderSourceKeys(extracted.html);
   const nodes: ImportedHtmlNode[] = [];
   const links: ImportedHtmlAst["links"] = [];
   const requiredIcons = new Set<string>();
   let truncated = false;
 
   const collect = (element: Element, parentId: string | null, sourceKey: string) => {
-    if (SKIPPED_TAGS.has(element.tagName.toUpperCase()) || element.hasAttribute("hidden")) return;
+    const forceVisible = forceVisibleSourceKeys.some((key) =>
+      sourceKey === key || sourceKey.startsWith(`${key}.`),
+    );
+    if (
+      SKIPPED_TAGS.has(element.tagName.toUpperCase()) ||
+      (element.hasAttribute("hidden") && !forceVisible)
+    ) return;
     if (nodes.length >= MAX_AST_NODES) {
       truncated = true;
       return;
@@ -1686,13 +1701,21 @@ export function findRepeatedHtmlSubtrees(
 export function findRequiredIcons(html: string): Pick<ImportedHtmlAst, "requiredIcons" | "truncated"> {
   if (html.length > MAX_HTML_LENGTH) throw new Error("HTML import is limited to 200 KB.");
 
-  const { body } = parseImportedHtmlDocument(html);
+  const extracted = extractImportedCode(html);
+  const { body } = parseImportedHtmlDocument(extracted.html);
+  const forceVisibleSourceKeys = getAdvancedWebComponentRenderSourceKeys(extracted.html);
   const requiredIcons = new Set<string>();
   let nodeCount = 0;
   let truncated = false;
 
-  const collect = (element: Element) => {
-    if (SKIPPED_TAGS.has(element.tagName.toUpperCase()) || element.hasAttribute("hidden")) return;
+  const collect = (element: Element, sourceKey: string) => {
+    const forceVisible = forceVisibleSourceKeys.some((key) =>
+      sourceKey === key || sourceKey.startsWith(`${key}.`),
+    );
+    if (
+      SKIPPED_TAGS.has(element.tagName.toUpperCase()) ||
+      (element.hasAttribute("hidden") && !forceVisible)
+    ) return;
     if (nodeCount >= MAX_AST_NODES) {
       truncated = true;
       return;
@@ -1700,10 +1723,14 @@ export function findRequiredIcons(html: string): Pick<ImportedHtmlAst, "required
     nodeCount += 1;
     const icon = iconForElement(element);
     if (icon) requiredIcons.add(icon);
-    for (const child of Array.from(element.children)) collect(child);
+    for (const [index, child] of Array.from(element.children).entries()) {
+      collect(child, `${sourceKey}.${index}`);
+    }
   };
 
-  for (const child of Array.from(body.children)) collect(child);
+  for (const [index, child] of Array.from(body.children).entries()) {
+    collect(child, `body.${index}`);
+  }
   return { requiredIcons: [...requiredIcons], truncated };
 }
 
@@ -1720,6 +1747,7 @@ export function importHtmlToWidgets(
 
   const extracted = extractImportedCode(html, css);
   if (extracted.css.length > MAX_CSS_LENGTH) throw new Error("CSS import is limited to 100 KB.");
+  const forceVisibleSourceKeys = getAdvancedWebComponentRenderSourceKeys(extracted.html);
   const astNodesBySourceKey = new Map(
     parseHtmlToAst(
       html,
@@ -1745,6 +1773,7 @@ export function importHtmlToWidgets(
       sourceKeys: [] as string[],
       nextZIndex: firstZIndex,
       astNodesBySourceKey,
+      forceVisibleSourceKeys,
     };
     let cursorY = rootY;
 
@@ -1789,7 +1818,10 @@ export function importHtmlToWidgets(
       for (const [index, widget] of state.widgets.entries()) {
         const box = measured.get(state.sourceKeys[index]);
         if (!box) continue;
-        if (box.width === 0 && box.height === 0) {
+        const forceVisible = forceVisibleSourceKeys.some((key) =>
+          state.sourceKeys[index] === key || state.sourceKeys[index].startsWith(`${key}.`),
+        );
+        if (box.width === 0 && box.height === 0 && !forceVisible) {
           widget.visible = false;
           continue;
         }

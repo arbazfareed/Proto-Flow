@@ -288,6 +288,45 @@ test("PF-T814 imports safe form previews and maps submit to a ProtoFlow click", 
   await preview.close();
 });
 
+test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const html = `
+    <ul>
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#features">Features</a></li>
+    </ul>
+    <section id="overview"><h2>Overview content</h2></section>
+    <section id="features" hidden><h2>Features content</h2></section>
+    <details>
+      <summary>Show answer</summary>
+      <p>Accordion answer</p>
+    </details>
+  `;
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  await page.getByRole("textbox", { name: "HTML code" }).fill(html);
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator(".toast"))
+    .toContainText("Converted 2 imported tab or accordion patterns into interactive Dynamic Panels.");
+
+  const previewPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Open preview" }).click();
+  const preview = await previewPromise;
+  await expect(preview.getByText("Overview content", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Features content", { exact: true })).not.toBeVisible();
+  await preview.getByText("Features", { exact: true }).click();
+  await expect(preview.getByText("Features content", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Overview content", { exact: true })).not.toBeVisible();
+
+  await preview.getByText("Show answer", { exact: true }).click();
+  await expect(preview.getByText("Accordion answer", { exact: true })).toBeVisible();
+  await preview.getByText("Show answer", { exact: true }).click();
+  await expect(preview.getByText("Accordion answer", { exact: true })).not.toBeVisible();
+  await preview.close();
+});
+
 test("PF-T810 imports multiple HTML pages as screens and links imported navigation", async ({ page }) => {
   await startWorkspace(page, "Blank project");
   await page.getByRole("button", { name: "Import Code" }).click();
