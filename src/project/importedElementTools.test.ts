@@ -28,7 +28,6 @@ describe("getImportedElementTools", () => {
       "Heading1",
       "Heading2",
       "Image",
-      "Layout",
       "Link",
       "List",
       "ListOrdered",
@@ -43,7 +42,6 @@ describe("getImportedElementTools", () => {
       "Quote",
       "RectangleHorizontal",
       "Search",
-      "Square",
       "SquareStack",
       "Table",
       "TextCursorInput",
@@ -57,6 +55,10 @@ describe("getImportedElementTools", () => {
     expect(getImportedElementTools(requiredIcons).every((tool) =>
       ELEMENT_LIBRARY_TOOL_TYPES.includes(tool),
     )).toBe(true);
+  });
+
+  it("does not unlock generic layout wrappers as imported elements", () => {
+    expect(getImportedElementTools(["Layout", "Square"])).toEqual([]);
   });
 
   it("ignores unknown icon names without creating unsupported widgets", () => {
