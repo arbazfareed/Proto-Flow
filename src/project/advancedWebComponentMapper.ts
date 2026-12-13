@@ -191,6 +191,17 @@ function findPatterns(html: string): {
   };
 }
 
+export function analyzeAdvancedWebComponents(html: string): {
+  tabs: number;
+  accordions: number;
+} {
+  const patterns = findPatterns(html).patterns;
+  return {
+    tabs: patterns.filter((pattern) => pattern.type === "tabs").length,
+    accordions: patterns.filter((pattern) => pattern.type === "accordion").length,
+  };
+}
+
 export function getAdvancedWebComponentRenderSourceKeys(html: string): string[] {
   return [...new Set(findPatterns(html).renderSourceKeys)];
 }

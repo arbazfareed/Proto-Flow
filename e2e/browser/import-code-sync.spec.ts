@@ -1,5 +1,5 @@
 import { expect, test } from "playwright/test";
-import { startWorkspace } from "./workspace";
+import { reviewAndImportCode, startWorkspace } from "./workspace";
 
 test("PF-T808 converts JavaScript events and keeps imported code and canvas in sync", async ({
   page,
@@ -20,7 +20,7 @@ test("PF-T808 converts JavaScript events and keeps imported code and canvas in s
   });
   await expect(convertListener).toBeEnabled();
   await convertListener.click();
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast")).toContainText("Converted 1 JavaScript event listener");
 
@@ -38,7 +38,7 @@ test("PF-T808 converts JavaScript events and keeps imported code and canvas in s
   await page.getByRole("button", {
     name: "Convert click listener on #save to ProtoFlow rule",
   }).click();
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
 
   const previewPromise = page.waitForEvent("popup");

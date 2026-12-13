@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { collectWidgetsDeep, getPanelStates } from "./dynamicPanels";
 import { importHtmlToWidgets } from "./htmlImport";
-import { mapAdvancedWebComponents } from "./advancedWebComponentMapper";
+import {
+  analyzeAdvancedWebComponents,
+  mapAdvancedWebComponents,
+} from "./advancedWebComponentMapper";
 
 describe("mapAdvancedWebComponents", () => {
   beforeEach(() => {
@@ -15,6 +18,22 @@ describe("mapAdvancedWebComponents", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("counts only supported tab and accordion patterns for import review", () => {
+    const html = `
+      <div role="tablist">
+        <button role="tab" aria-controls="one">One</button>
+        <button role="tab" aria-controls="two">Two</button>
+      </div>
+      <section id="one">First</section>
+      <section id="two">Second</section>
+      <details><summary>More</summary><p>Details</p></details>
+    `;
+
+    expect(analyzeAdvancedWebComponents(html)).toEqual({ tabs: 1, accordions: 1 });
+    expect(analyzeAdvancedWebComponents("<ul><li>Ordinary list</li></ul>"))
+      .toEqual({ tabs: 0, accordions: 0 });
   });
 
   it("converts details into closed and open states with triggers for both directions", () => {

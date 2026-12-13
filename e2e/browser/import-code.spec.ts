@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "playwright/test";
-import { startWorkspace } from "./workspace";
+import { reviewAndImportCode, startWorkspace } from "./workspace";
 
 const CHILD_CARE_PAGE = `<!DOCTYPE html>
 <html lang="en">
@@ -95,7 +95,7 @@ test("PF-T803 imports nested HTML and SVG as editable Konva canvas elements", as
   await expect(frame.locator(".faq-question span")).toHaveText("−");
 
   await page.getByRole("tab", { name: "HTML" }).click();
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   const importedTokens = page.getByRole("region", { name: "Imported Tokens" });
   await expect(importedTokens).toBeVisible();
@@ -178,7 +178,7 @@ test("PF-T805 maps a date input to Calendar and selects its imported layer", asy
   await page.getByRole("textbox", { name: "HTML code" }).fill(
     '<main><input id="start-date" type="date" aria-label="Start date"></main>',
   );
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
 
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast")).toHaveText(
@@ -214,7 +214,7 @@ test("PF-T813 unlocks semantic import elements and places a new instance from th
   await page.getByRole("textbox", { name: "HTML code" }).fill(
     '<video aria-label="Intro"></video><table><tr><td>Report</td></tr></table><input type="date" aria-label="Start date">',
   );
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast")).toHaveText(
     "Unlocked 3 new elements from imported code.",
@@ -267,7 +267,7 @@ test("PF-T814 imports safe form previews and maps submit to a ProtoFlow click", 
   await expect(submitRule).toBeVisible();
   await submitRule.click();
   await expect(submitRule).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
 
   const previewPromise = page.waitForEvent("popup");
@@ -306,10 +306,10 @@ test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", 
   `;
   const dialog = page.getByRole("dialog", { name: "Import code" });
   await page.getByRole("textbox", { name: "HTML code" }).fill(html);
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast"))
-    .toContainText("Converted 2 imported tab or accordion patterns into interactive Dynamic Panels.");
+    .toContainText("Converted 2 of 2 detected tab or accordion patterns to Dynamic Panels; 0 remained regular widgets.");
 
   const previewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();
@@ -325,6 +325,53 @@ test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", 
   await preview.getByText("Show answer", { exact: true }).click();
   await expect(preview.getByText("Accordion answer", { exact: true })).not.toBeVisible();
   await preview.close();
+});
+
+test("PF-T817 reviews detections and lets users leave patterns unconverted", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  const htmlEditor = page.getByRole("textbox", { name: "HTML code" });
+  const sharedHeader = '<header class="site-nav"><a href="about.html">About</a></header>';
+  await htmlEditor.fill(
+    `${sharedHeader}<details><summary>More</summary><p>Details</p></details><main><h1>Home</h1></main>`,
+  );
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await page.getByRole("textbox", { name: "CSS code" }).fill("");
+  await page.getByRole("tab", { name: "HTML" }).click();
+  await page.getByRole("textbox", { name: "Imported page name" }).fill("Home");
+  await page.getByRole("textbox", { name: "Imported page path" }).fill("index.html");
+  await page.getByRole("button", { name: "Add Page" }).click();
+  await page.getByRole("textbox", { name: "Imported page name" }).fill("About");
+  await page.getByRole("textbox", { name: "Imported page path" }).fill("about.html");
+  await htmlEditor.fill(`${sharedHeader}<main><h1>About</h1></main>`);
+  await page.getByRole("tab", { name: "CSS" }).click();
+  await page.getByRole("textbox", { name: "CSS code" }).fill("");
+  await page.getByRole("tab", { name: "HTML" }).click();
+
+  await page.getByRole("button", { name: "Review import" }).click();
+  const review = page.getByRole("region", { name: "Import review" });
+  await expect(review).toContainText("1 accordion");
+  await expect(review).toContainText("2 repeated HTML candidates");
+  const panelOption = review.getByRole("checkbox", {
+    name: /Convert tabs and accordions to Dynamic Panels/,
+  });
+  const symbolOption = review.getByRole("checkbox", {
+    name: /Extract repeated blocks as shared Symbols/,
+  });
+  await expect(panelOption).toBeChecked();
+  await expect(symbolOption).toBeChecked();
+  await panelOption.uncheck();
+  await symbolOption.uncheck();
+  await page.getByRole("button", { name: "Import selected" }).click();
+
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator(".toast"))
+    .toContainText("Kept 1 detected tab or accordion patterns as regular widgets (conversion was turned off).");
+  await expect(page.locator(".toast"))
+    .toContainText("Kept 2 repeated HTML candidates separate (Symbol extraction was turned off).");
+  await expect(page.locator(".symbol-library .symbol-library-item")).toHaveCount(0);
 });
 
 test("PF-T810 imports multiple HTML pages as screens and links imported navigation", async ({ page }) => {
@@ -352,7 +399,7 @@ test("PF-T810 imports multiple HTML pages as screens and links imported navigati
   await page.getByRole("tab", { name: "CSS" }).click();
   await expect(page.getByRole("textbox", { name: "CSS code" })).toHaveValue("");
   await page.getByRole("tab", { name: "HTML" }).click();
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
 
   const screens = page.getByRole("listbox", { name: "Screens" });
@@ -373,7 +420,7 @@ test("PF-T810 imports multiple HTML pages as screens and links imported navigati
     .toHaveText("About");
 
   await page.getByRole("button", { name: "Import Code" }).click();
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(screens.getByRole("option", { name: /Home/ })).toHaveCount(1);
   await expect(screens.getByRole("option", { name: /About/ })).toHaveCount(1);
 });
@@ -399,10 +446,10 @@ test("PF-T815 extracts repeated page components into editable shared Symbols", a
   await page.getByRole("tab", { name: "CSS" }).click();
   await page.getByRole("textbox", { name: "CSS code" }).fill("");
   await page.getByRole("tab", { name: "HTML" }).click();
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast"))
-    .toContainText("Converted 1 repeated HTML component to shared Symbols.");
+    .toContainText("Created 1 of 2 repeated HTML candidates as shared Symbols; 1 remained separate.");
 
   const symbolLibrary = page.locator(".symbol-library");
   await expect(symbolLibrary.locator(".symbol-library-item")).toHaveCount(1);
@@ -449,7 +496,7 @@ test("PF-T811 imports media queries and reapplies styles for the active breakpoi
   await expect(page.getByRole("status", { name: "Responsive import warnings" }))
     .toContainText("@media (orientation: landscape)");
 
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   const layerSearch = page.getByRole("searchbox", { name: "Search layers" });
   await layerSearch.fill("responsive-title");
@@ -499,7 +546,7 @@ test("PF-T812 loads Google Fonts on the canvas and keeps a system fallback", asy
     '<main><h1 id="google-font-title" style="font-family: \'ProtoFlow Test\', sans-serif">Google font on canvas</h1></main>' +
       `<link rel="stylesheet" href="${stylesheetUrl}">`,
   );
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
 
   await expect(page.getByRole("dialog", { name: "Import code" })).not.toBeVisible();
   await expect.poll(() => page.evaluate(() => Array.from(document.fonts).some(
@@ -538,7 +585,7 @@ test("PF-T812 falls back to system fonts when an external font cannot load", asy
     '<main><h1 id="fallback-font-title" style="font-family: \'Missing ProtoFlow Font\', sans-serif">System fallback</h1></main>' +
       `<link rel="stylesheet" href="${stylesheetUrl}">`,
   );
-  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await reviewAndImportCode(page);
 
   await expect(page.getByRole("dialog", { name: "Import code" })).not.toBeVisible();
   await expect(page.locator(".toast")).toContainText(

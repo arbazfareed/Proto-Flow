@@ -65,7 +65,8 @@ describe("PF-T807 Windows desktop imported DOM interactions", () => {
     await browser.waitUntil(async () =>
       (await inspector.getText()).includes("onClick navigates to"),
     );
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await dialog.waitForDisplayed({ reverse: true });
 
     const editorWindow = await browser.getWindowHandle();

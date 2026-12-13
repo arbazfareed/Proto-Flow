@@ -41,7 +41,8 @@ describe("PF-T808 Windows desktop JavaScript and code synchronization", () => {
     await browser.waitUntil(async () =>
       (await convertListener.getAttribute("aria-pressed")) === "true",
     );
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await $('[role="dialog"][aria-labelledby="import-code-title"]').waitForDisplayed({ reverse: true });
     await expect($(".inspector-top h2")).toHaveText("Save");
 
@@ -92,7 +93,8 @@ describe("PF-T808 Windows desktop JavaScript and code synchronization", () => {
       });`,
     );
     await $('[aria-label="Convert click listener on #save to ProtoFlow rule"]').click();
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await $('[role="dialog"][aria-labelledby="import-code-title"]').waitForDisplayed({ reverse: true });
 
     const updatedXPosition = await $('[aria-label="X"]');

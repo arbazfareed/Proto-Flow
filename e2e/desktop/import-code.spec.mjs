@@ -116,7 +116,8 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     expect(sandboxSource).toContain(".hero { display: flex;");
     expect(sandboxSource).toContain('document.body.dataset.ready = "yes"');
 
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await dialog.waitForDisplayed({ reverse: true });
     await expect($(".document-name")).toHaveText("Untitled project");
     await $(".toast").waitForDisplayed();
@@ -260,7 +261,8 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await $("#import-code-tab-css").click();
     await setTextareaValue('[aria-label="CSS code"]', desktopFontCss);
     await $("#import-code-tab-html").click();
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await dialog.waitForDisplayed({ reverse: true });
     await browser.waitUntil(async () => browser.execute(() =>
       Array.from(document.fonts).some((font) =>
@@ -285,7 +287,8 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
       '@font-face{font-family:"Broken Desktop Font";src:url(data:font/woff2;base64,AQID)}',
     );
     await $("#import-code-tab-html").click();
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await dialog.waitForDisplayed({ reverse: true });
     await browser.waitUntil(async () =>
       (await $(".toast").getText()).includes("system fallbacks are in use"),
@@ -334,11 +337,12 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await $("#import-code-tab-css").click();
     await setTextareaValue('[aria-label="CSS code"]', "");
     await $("#import-code-tab-html").click();
-    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await $('//button[normalize-space(.)="Review import"]').click();
+    await $('//button[normalize-space(.)="Import selected"]').click();
     await dialog.waitForDisplayed({ reverse: true });
     await browser.waitUntil(async () => (await $(".toast").getText()).includes("Imported 2 pages."));
     const importToast = await $(".toast").getText();
-    if (!importToast.includes("Converted 1 repeated HTML component to shared Symbols.")) {
+    if (!importToast.includes("Created 1 of 2 repeated HTML candidates as shared Symbols; 1 remained separate.")) {
       throw new Error(`Repeated HTML extraction was not reported: ${importToast}`);
     }
     await $('//button[@role="tab" and normalize-space(.)="Elements"]').click();

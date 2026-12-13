@@ -41,9 +41,17 @@ import type {
   ImportedCode,
   ImportedCodePage,
   ImportedCodePageRender,
+  ImportConversionOptions,
 } from "./layout/ImportCodeDialog";
-import { findRequiredIcons, importHtmlToWidgets } from "./project/htmlImport";
-import { mapAdvancedWebComponents } from "./project/advancedWebComponentMapper";
+import {
+  findRepeatedHtmlSubtrees,
+  findRequiredIcons,
+  importHtmlToWidgets,
+} from "./project/htmlImport";
+import {
+  analyzeAdvancedWebComponents,
+  mapAdvancedWebComponents,
+} from "./project/advancedWebComponentMapper";
 import { collectWidgetsDeep, mapWidgetsDeep } from "./project/dynamicPanels";
 import { loadImportedFonts } from "./project/importedFonts";
 import {
@@ -1044,6 +1052,7 @@ function AppShell() {
     interactionBinding: ImportedDomInteractionBinding | null,
     javascriptListeners: ImportedJsListenerSuggestion[],
     sourceCode: ImportedCode,
+    conversionOptions: ImportConversionOptions,
   ) => {
     const screenBefore = useStore.getState().project.screens.find(
       (item) => item.id === useStore.getState().getActiveScreenId(),
@@ -1100,7 +1109,11 @@ function AppShell() {
         props: { ...widget.props, importedCodeId: groupId },
       };
     });
-    const advancedMapping = mapAdvancedWebComponents(html, importedWidgetRoots);
+    const detectedPatterns = analyzeAdvancedWebComponents(html);
+    const detectedPatternCount = detectedPatterns.tabs + detectedPatterns.accordions;
+    const advancedMapping = conversionOptions.dynamicPanels
+      ? mapAdvancedWebComponents(html, importedWidgetRoots)
+      : { widgets: importedWidgetRoots, interactions: [], convertedCount: 0 };
     const importedWidgets = advancedMapping.widgets;
     const importedWidgetTree = collectWidgetsDeep(importedWidgets);
     const importedRules: ReturnType<typeof createInteractionRule>[] = [];
@@ -1224,8 +1237,10 @@ function AppShell() {
     const unlockMessage = newlyUnlockedTools.length > 0
       ? `Unlocked ${newlyUnlockedTools.length} new ${newlyUnlockedTools.length === 1 ? "element" : "elements"} from imported code.`
       : "";
-    const componentMessage = advancedMapping.convertedCount > 0
-      ? `Converted ${advancedMapping.convertedCount} imported tab or accordion ${advancedMapping.convertedCount === 1 ? "pattern" : "patterns"} into interactive Dynamic Panels.`
+    const componentMessage = detectedPatternCount > 0
+      ? conversionOptions.dynamicPanels
+        ? `Converted ${advancedMapping.convertedCount} of ${detectedPatternCount} detected tab or accordion patterns to Dynamic Panels; ${detectedPatternCount - advancedMapping.convertedCount} remained regular widgets.`
+        : `Kept ${detectedPatternCount} detected tab or accordion patterns as regular widgets (conversion was turned off).`
       : "";
     if (unlockMessage || interactionBinding || javascriptListeners.length > 0 || componentMessage) {
       notify([bindingMessage, javascriptMessage, unlockMessage, componentMessage, fontWarning].filter(Boolean).join(" "));
@@ -1237,7 +1252,10 @@ function AppShell() {
     }
   }, [importCodeGroup, notify, unlockedElementTools]);
 
-  const renderImportedPages = useCallback(async (pages: ImportedCodePageRender[]) => {
+  const renderImportedPages = useCallback(async (
+    pages: ImportedCodePageRender[],
+    conversionOptions: ImportConversionOptions,
+  ) => {
     if (pages.length < 2) throw new Error("Import at least two pages to use multi-page import.");
     validateImportedPagePaths(pages.map(({ page }) => page));
     const initialState = useStore.getState();
@@ -1261,6 +1279,7 @@ function AppShell() {
     let navigationRuleCount = 0;
     let convertedListenerCount = 0;
     let convertedComponentCount = 0;
+    let detectedComponentCount = 0;
     const failedFontFamilies = new Set<string>();
     let fontWarnings = false;
 
@@ -1317,7 +1336,11 @@ function AppShell() {
           },
         };
       });
-      const advancedMapping = mapAdvancedWebComponents(code.html, importedWidgetRoots);
+      const detectedPatterns = analyzeAdvancedWebComponents(code.html);
+      detectedComponentCount += detectedPatterns.tabs + detectedPatterns.accordions;
+      const advancedMapping = conversionOptions.dynamicPanels
+        ? mapAdvancedWebComponents(code.html, importedWidgetRoots)
+        : { widgets: importedWidgetRoots, interactions: [], convertedCount: 0 };
       convertedComponentCount += advancedMapping.convertedCount;
       const retainedWidgets = existingScreen?.widgets.filter((widget) =>
         !previousImportedRoots.some((previous) => previous.id === widget.id),
@@ -1444,11 +1467,20 @@ function AppShell() {
       importedScreens.push(screen);
     }
 
-    const extraction = extractRepeatedHtmlSymbols(
-      importedScreens,
+    const repeatedComponentCandidateCount = findRepeatedHtmlSubtrees(
       pages.map(({ code }) => code),
-      initialState.project.symbols,
-    );
+    ).length;
+    const extraction = conversionOptions.sharedSymbols
+      ? extractRepeatedHtmlSymbols(
+          importedScreens,
+          pages.map(({ code }) => code),
+          initialState.project.symbols,
+        )
+      : {
+          screens: importedScreens,
+          symbols: initialState.project.symbols,
+          extractedComponentCount: 0,
+        };
     const completedScreens = extraction.screens;
     const state = useStore.getState();
     if (state.project.id !== initialState.project.id) {
@@ -1478,8 +1510,10 @@ function AppShell() {
     const listenerMessage = convertedListenerCount > 0
       ? `Converted ${convertedListenerCount} JavaScript ${convertedListenerCount === 1 ? "listener" : "listeners"}.`
       : "";
-    const componentMessage = convertedComponentCount > 0
-      ? `Converted ${convertedComponentCount} imported tab or accordion ${convertedComponentCount === 1 ? "pattern" : "patterns"} into interactive Dynamic Panels.`
+    const componentMessage = detectedComponentCount > 0
+      ? conversionOptions.dynamicPanels
+        ? `Converted ${convertedComponentCount} of ${detectedComponentCount} detected tab or accordion patterns to Dynamic Panels; ${detectedComponentCount - convertedComponentCount} remained regular widgets.`
+        : `Kept ${detectedComponentCount} detected tab or accordion patterns as regular widgets (conversion was turned off).`
       : "";
     const newlyUnlockedTools = [...toolsToUnlock].filter(
       (tool) => !unlockedElementTools.includes(tool),
@@ -1495,8 +1529,10 @@ function AppShell() {
       : "";
     notify([
       `Imported ${completedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}${componentMessage ? ` ${componentMessage}` : ""}`,
-      extraction.extractedComponentCount > 0
-        ? `Converted ${extraction.extractedComponentCount} repeated HTML ${extraction.extractedComponentCount === 1 ? "component" : "components"} to shared Symbols.`
+      repeatedComponentCandidateCount > 0
+        ? conversionOptions.sharedSymbols
+          ? `Created ${extraction.extractedComponentCount} of ${repeatedComponentCandidateCount} repeated HTML candidates as shared Symbols; ${repeatedComponentCandidateCount - extraction.extractedComponentCount} remained separate.`
+          : `Kept ${repeatedComponentCandidateCount} repeated HTML candidates separate (Symbol extraction was turned off).`
         : "",
       unlockMessage,
       fontWarning,
