@@ -1499,7 +1499,7 @@ export function PreviewWidget({
     const href = sanitizeRichTextHref(stringProp(widget, "href", stringProp(widget, "url", "")));
     return href
       ? <a className="preview-widget preview-link" href={href} style={{ ...style, display: "inline-flex" }} {...commonHandlers}>{text}</a>
-      : <span className="preview-widget preview-link is-unconfigured" role="link" aria-disabled="true" style={{ ...style, display: "inline-flex", textDecoration: "underline", opacity: 0.7 }} {...commonHandlers}>{text || "Link destination not configured"}</span>;
+      : <span className={`preview-widget preview-link${clickable ? "" : " is-unconfigured"}`} role="link" aria-disabled={!clickable} style={{ ...style, display: "inline-flex", textDecoration: "underline", opacity: clickable ? 1 : 0.7 }} {...commonHandlers}>{text || "Link destination not configured"}</span>;
   }
 
   if (widget.type === "component-master") {

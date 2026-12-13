@@ -8,7 +8,7 @@ import {
 import { useStore } from "../store";
 
 function getTextProperty(widget: Widget): "text" | "label" | null {
-  if (widget.type === "text") return "text";
+  if (widget.type === "text" || widget.type === "link") return "text";
   if (["button", "checkbox", "radio", "toggle"].includes(widget.type)) return "label";
   return null;
 }
