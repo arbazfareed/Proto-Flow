@@ -103,6 +103,54 @@ describe("importHtmlToWidgets", () => {
     expect(widgets.slice(1).every(({ groupId }) => groupId === widgets[0].id)).toBe(true);
   });
 
+  it("imports forms as preview-only groups with accessible, editable controls", () => {
+    const widgets = importHtmlToWidgets(`
+      <form id="signup" aria-label="Signup" action="https://example.test/submit" method="post">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required placeholder="you@example.test">
+        <label for="message">Message</label>
+        <textarea id="message" name="message" required>Initial message</textarea>
+        <label for="role">Role</label>
+        <select id="role" name="role" required>
+          <option value="designer">Designer</option>
+          <option>Engineer</option>
+        </select>
+        <button type="submit">Send</button>
+      </form>
+    `, "", 1200);
+    const form = widgets.find(({ type }) => type === "form");
+    const email = widgets.find(({ type, props }) => type === "input" && props.name === "email");
+    const message = widgets.find(({ type, props }) => type === "textarea" && props.name === "message");
+    const role = widgets.find(({ type, props }) => type === "select" && props.name === "role");
+    const submit = widgets.find(({ type, props }) => type === "button" && props.submitButton === true);
+
+    expect(form?.props).toMatchObject({ label: "Signup", previewOnly: true });
+    expect(form?.props).not.toHaveProperty("action");
+    expect(form?.props).not.toHaveProperty("method");
+    expect(email?.props).toMatchObject({
+      label: "Email",
+      type: "email",
+      required: true,
+      placeholder: "you@example.test",
+    });
+    expect(message?.props).toMatchObject({
+      label: "Message",
+      value: "Initial message",
+      required: true,
+    });
+    expect(role?.props).toMatchObject({
+      label: "Role",
+      value: "designer",
+      required: true,
+      options: [
+        { label: "Designer", value: "designer" },
+        { label: "Engineer", value: "Engineer" },
+      ],
+    });
+    expect(submit).toMatchObject({ type: "button", props: { label: "Send", submitButton: true } });
+    expect([email, message, role, submit].every((widget) => widget?.groupId === form?.id)).toBe(true);
+  });
+
   it("preserves imported font stacks and appends a system fallback when needed", () => {
     const [externalFont] = importHtmlToWidgets(
       "<h1 class='custom'>Custom font</h1>",

@@ -797,8 +797,16 @@ export function PreviewWidget({
   }
 
   if (widget.type === "select") {
-    const options = Array.isArray(widget.props.options) ? widget.props.options.filter((option): option is string => typeof option === "string") : [];
-    return <label className="preview-widget-label" style={{ ...style, display: "flex", flexDirection: "column", gap: 4, overflow: "visible" }}><span>{stringProp(widget, "label", "Select")}</span><select aria-label={stringProp(widget, "label", "Select")} value={inputValue} onChange={handleChange}><option value="">{stringProp(widget, "placeholder", "Choose an option")}</option>{options.map((option) => <option key={option} value={option}>{interpolate(option)}</option>)}</select></label>;
+    const rawOptions = Array.isArray(widget.props.options) ? widget.props.options : [];
+    const options = rawOptions.flatMap((entry, index) => {
+      if (typeof entry === "string") return [{ label: entry, value: entry }];
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
+      const option = entry as Record<string, unknown>;
+      const label = typeof option.label === "string" ? option.label : `Option ${index + 1}`;
+      const value = typeof option.value === "string" ? option.value : label;
+      return [{ label, value }];
+    });
+    return <label className="preview-widget-label" style={{ ...style, display: "flex", flexDirection: "column", gap: 4, overflow: "visible" }}><span>{stringProp(widget, "label", "Select")}</span><select aria-label={stringProp(widget, "label", "Select")} name={stringProp(widget, "name") || undefined} required={widget.props.required === true} value={inputValue} onChange={handleChange}>{widget.props.placeholder ? <option value="">{stringProp(widget, "placeholder")}</option> : null}{options.map((option, index) => <option key={`${option.value}-${index}`} value={option.value}>{interpolate(option.label)}</option>)}</select></label>;
   }
 
   if (widget.type === "slider") {
@@ -1072,6 +1080,20 @@ export function PreviewWidget({
   }
 
   if (widget.type === "form") {
+    if (widget.props.previewOnly === true) {
+      return (
+        <section
+          className="preview-widget preview-form"
+          aria-label={stringProp(widget, "label", "Form")}
+          style={{ ...style, display: "flex", flexDirection: "column", gap: 4, padding: 8 }}
+          data-widget-type="form"
+          {...commonHandlers}
+        >
+          <strong>{stringProp(widget, "label", "Form")}</strong>
+          <small role="note">Form preview only</small>
+        </section>
+      );
+    }
     const fields = Array.isArray(widget.props.fields) ? widget.props.fields : [];
     return (
       <form className="preview-widget preview-form" aria-label={stringProp(widget, "label", "Form")} style={{ ...style, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8, padding: 10, overflow: "auto" }} data-widget-type="form" onSubmit={(event) => {
@@ -1102,11 +1124,26 @@ export function PreviewWidget({
           const record = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
           const label = typeof record.label === "string" ? record.label : `Field ${index + 1}`;
           const placeholder = typeof record.placeholder === "string" ? record.placeholder : "";
-          const allowedTypes = ["text", "email", "number", "date", "tel", "url", "password", "checkbox"] as const;
+          const allowedTypes = ["text", "email", "number", "date", "tel", "url", "password", "checkbox", "textarea", "select"] as const;
           const requestedType = typeof record.type === "string" ? record.type : "text";
           const fieldType = allowedTypes.includes(requestedType as typeof allowedTypes[number]) ? requestedType : "text";
-          return <label key={index}>{label}<input aria-label={label} name={typeof record.name === "string" ? record.name : `field-${index + 1}`} type={fieldType} placeholder={placeholder} required={record.required === true} /></label>;
+          const name = typeof record.name === "string" ? record.name : `field-${index + 1}`;
+          if (fieldType === "textarea") {
+            return <label key={index}>{label}<textarea aria-label={label} name={name} placeholder={placeholder} required={record.required === true} defaultValue={typeof record.value === "string" ? record.value : ""} /></label>;
+          }
+          if (fieldType === "select") {
+            const options = Array.isArray(record.options) ? record.options.flatMap((option, optionIndex) => {
+              if (typeof option === "string") return [{ label: option, value: option }];
+              if (typeof option !== "object" || option === null || Array.isArray(option)) return [];
+              const optionRecord = option as Record<string, unknown>;
+              const optionLabel = typeof optionRecord.label === "string" ? optionRecord.label : `Option ${optionIndex + 1}`;
+              return [{ label: optionLabel, value: typeof optionRecord.value === "string" ? optionRecord.value : optionLabel }];
+            }) : [];
+            return <label key={index}>{label}<select aria-label={label} name={name} required={record.required === true} defaultValue={typeof record.value === "string" ? record.value : ""}>{options.map((option, optionIndex) => <option key={`${option.value}-${optionIndex}`} value={option.value}>{option.label}</option>)}</select></label>;
+          }
+          return <label key={index}>{label}<input aria-label={label} name={name} type={fieldType} placeholder={placeholder} required={record.required === true} defaultValue={typeof record.value === "string" ? record.value : ""} /></label>;
         }) : <p>No form fields configured</p>}
+        <small role="note">Form preview only</small>
         <button type="submit">{stringProp(widget, "submitLabel", "Submit")}</button>
         {formSubmission && <output aria-live="polite">
           <strong>Submitted {Object.keys(formSubmission).length} field(s)</strong>
@@ -1321,8 +1358,8 @@ export function PreviewWidget({
       <label className="preview-widget-label" style={{ ...style, overflow: "visible" }} {...commonHandlers}>
         {stringProp(widget, "label") && <span>{interpolate(stringProp(widget, "label"))}</span>}
         {tag === "textarea"
-          ? <textarea aria-label={stringProp(widget, "label", "Preview text")} value={inputValue} placeholder={placeholder} onChange={handleChange} />
-          : <input aria-label={stringProp(widget, "label", "Preview input")} type={tag === "search" ? "search" : stringProp(widget, "type", "text")} value={inputValue} placeholder={placeholder} onChange={handleChange} />}
+          ? <textarea aria-label={stringProp(widget, "label", "Preview text")} name={stringProp(widget, "name") || undefined} required={widget.props.required === true} value={inputValue} placeholder={placeholder} onChange={handleChange} />
+          : <input aria-label={stringProp(widget, "label", "Preview input")} name={stringProp(widget, "name") || undefined} required={widget.props.required === true} type={tag === "search" ? "search" : stringProp(widget, "type", "text")} value={inputValue} placeholder={placeholder} onChange={handleChange} />}
       </label>
     );
   }
@@ -1441,7 +1478,7 @@ export function PreviewWidget({
   }
 
   if (widget.type === "button" || widget.type === "icon-button") {
-    return <button className={`preview-widget is-button is-${stringProp(widget, "variant", "primary")}`} style={style} {...commonHandlers}>{text || "Button"}</button>;
+    return <button type="button" className={`preview-widget is-button is-${stringProp(widget, "variant", "primary")}`} style={style} {...commonHandlers}>{text || "Button"}</button>;
   }
 
   if (widget.type === "heading") {

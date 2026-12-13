@@ -1076,6 +1076,56 @@ describe("PreviewWidget form, card, navigation, and settings behavior", () => {
     return { ...rendered, runEvent, runtime, onNavigate };
   }
 
+  it("renders imported forms as a preview-only group without a native submit element", () => {
+    const widget: Widget = { ...makeWidget(), type: "form", props: {
+      label: "Signup",
+      previewOnly: true,
+    } };
+    const rendered = renderConfiguredWidget(widget);
+
+    expect(rendered.getByRole("region", { name: "Signup" })).toHaveTextContent("Form preview only");
+    expect(rendered.queryByRole("form")).not.toBeInTheDocument();
+  });
+
+  it("keeps imported submit buttons as ProtoFlow click interactions", () => {
+    const widget: Widget = { ...makeWidget(), type: "button", props: {
+      label: "Send",
+      submitButton: true,
+    } };
+    const rendered = renderConfiguredWidget(widget);
+    const submit = rendered.getByRole("button", { name: "Send" });
+
+    expect(submit).toHaveAttribute("type", "button");
+    fireEvent.click(submit);
+    expect(rendered.runEvent).toHaveBeenCalledWith(widget, "onClick", undefined);
+  });
+
+  it("renders imported select choices and required textarea controls", () => {
+    const select: Widget = { ...makeWidget(), type: "select", props: {
+      label: "Role",
+      name: "role",
+      value: "designer",
+      required: true,
+      options: [{ label: "Designer", value: "designer" }, { label: "Engineer", value: "engineer" }],
+    } };
+    const selectPreview = renderConfiguredWidget(select);
+    const role = selectPreview.getByRole("combobox", { name: "Role" });
+    expect(role).toBeRequired();
+    expect(role).toHaveValue("designer");
+    expect(selectPreview.getByRole("option", { name: "Engineer" })).toHaveValue("engineer");
+    cleanup();
+
+    const textarea: Widget = { ...makeWidget(), type: "textarea", props: {
+      label: "Message",
+      name: "message",
+      value: "Hello",
+      required: true,
+    } };
+    const textareaPreview = renderConfiguredWidget(textarea);
+    expect(textareaPreview.getByRole("textbox", { name: "Message" })).toHaveValue("Hello");
+    expect(textareaPreview.getByRole("textbox", { name: "Message" })).toBeRequired();
+  });
+
   it("collects configured form values on submit and reports the submitted field count", () => {
     const widget: Widget = { ...makeWidget(), type: "form", props: {
       label: "Contact form",

@@ -955,7 +955,8 @@
 .preview-widget img { width:100%; height:100%; object-fit:contain; }
 .preview-widget-label { gap:4px; flex-direction:column; }
 .preview-widget-label span { color:#4a4850; font-size:12px; }
-.preview-widget-label input,.preview-widget-label textarea { width:100%; min-height:30px; flex:1 1 auto; padding:6px 9px; border:1px solid #b8b4c0; border-radius:5px; color:#292730; background:#fff; font:inherit; }
+.preview-widget-label input,.preview-widget-label textarea,.preview-widget-label select { width:100%; min-height:30px; flex:1 1 auto; padding:6px 9px; border:1px solid #b8b4c0; border-radius:5px; color:#292730; background:#fff; font:inherit; }
+.preview-form small[role="note"] { align-self:flex-start; padding:2px 6px; border:1px solid #ddd7ee; border-radius:9px; color:#625584; background:#f4f0ff; font-size:10px; }
 .preview-widget-choice { display:flex; align-items:center; gap:7px; padding:3px; color:#27252d; cursor:pointer; }
 .preview-widget-choice input { accent-color:#7654d6; }
 .preview-list { display:block; margin:0; padding:9px 9px 9px 30px; }

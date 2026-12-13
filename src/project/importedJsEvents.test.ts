@@ -56,6 +56,24 @@ describe("analyzeImportedJsListeners", () => {
     ]);
   });
 
+  it("maps a form submit listener to its submit control as a ProtoFlow click", () => {
+    const analysis = analyzeImportedJsListeners(
+      `document.querySelector("#signup").addEventListener("submit", (event) => {
+        event.preventDefault();
+        event.currentTarget.textContent = "Sent";
+      });`,
+      '<form id="signup"><input name="email"><button type="submit">Send</button></form>',
+    );
+
+    expect(analysis.listeners).toMatchObject([{
+      nodeId: "node-3",
+      selector: "#signup",
+      eventName: "submit",
+      protoFlowEvent: "onClick",
+      textValue: "Sent",
+    }]);
+  });
+
   it("reports syntax errors and ignores unsupported, dynamic, or unmatched listeners", () => {
     expect(analyzeImportedJsListeners("document.querySelector(", "<button />")).toMatchObject({
       listeners: [],

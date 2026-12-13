@@ -235,6 +235,59 @@ test("PF-T813 unlocks semantic import elements and places a new instance from th
   await expect(page.getByText("1 selected")).toBeVisible();
 });
 
+test("PF-T814 imports safe form previews and maps submit to a ProtoFlow click", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+
+  const formHtml = `<!doctype html><html><body>
+    <form id="signup" aria-label="Signup" action="https://example.test/submit" method="post">
+      <label for="name">Name</label>
+      <input id="name" name="name" required placeholder="Your name">
+      <label for="role">Role</label>
+      <select id="role" name="role" required>
+        <option value="designer">Designer</option>
+        <option value="engineer">Engineer</option>
+      </select>
+      <label for="message">Message</label>
+      <textarea id="message" name="message">Hello</textarea>
+      <button type="submit">Send</button>
+    </form>
+    <script>
+      document.querySelector("#signup").addEventListener("submit", (event) => {
+        event.preventDefault();
+        event.currentTarget.textContent = "Sent";
+      });
+    </script>
+  </body></html>`;
+  const dialog = page.getByRole("dialog", { name: "Import code" });
+  await page.getByRole("textbox", { name: "HTML code" }).fill(formHtml);
+  const submitRule = page.getByRole("button", {
+    name: "Convert submit listener on #signup to ProtoFlow rule",
+  });
+  await expect(submitRule).toBeVisible();
+  await submitRule.click();
+  await expect(submitRule).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+  await expect(dialog).not.toBeVisible();
+
+  const previewPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Open preview" }).click();
+  const preview = await previewPromise;
+  const formPreview = preview.getByRole("region", { name: "Signup" });
+  await expect(formPreview).toContainText("Form preview only");
+  await expect(preview.getByRole("textbox", { name: "Name" })).toHaveAttribute("required", "");
+  await expect(preview.getByRole("combobox", { name: "Role" }).getByRole("option", { name: "Engineer" })).toBeAttached();
+  await expect(preview.getByRole("textbox", { name: "Message" })).toHaveValue("Hello");
+
+  const requests: string[] = [];
+  preview.on("request", (request) => requests.push(request.url()));
+  await preview.getByRole("button", { name: "Send" }).click();
+  await expect(preview.getByRole("button", { name: "Sent" })).toBeVisible();
+  await expect(preview).toHaveURL(/preview=1/);
+  expect(requests).not.toContain("https://example.test/submit");
+  await preview.close();
+});
+
 test("PF-T810 imports multiple HTML pages as screens and links imported navigation", async ({ page }) => {
   await startWorkspace(page, "Blank project");
   await page.getByRole("button", { name: "Import Code" }).click();

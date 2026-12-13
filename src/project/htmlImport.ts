@@ -733,11 +733,18 @@ function normalizedText(element: Element): string {
   return source.replace(/\s+/g, " ").trim().slice(0, 2_000);
 }
 
-function mapTagToTool(tagName: string): ShapeTool {
-  tagName = tagName.toUpperCase();
+function mapTagToTool(element: Element): ShapeTool {
+  const tagName = element.tagName.toUpperCase();
   if (/^H[1-6]$/.test(tagName)) return "heading";
   if (tagName === "BUTTON") return "button";
-  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") return "input";
+  if (tagName === "INPUT") {
+    return ["submit", "button", "reset", "image"].includes(
+      element.getAttribute("type")?.toLowerCase() ?? "",
+    ) ? "button" : "input";
+  }
+  if (tagName === "TEXTAREA") return "textarea";
+  if (tagName === "SELECT") return "select";
+  if (tagName === "FORM") return "form";
   if (tagName === "A") return "link";
   if (tagName === "IMG") return "image";
   if (tagName === "PATH") return "path";
@@ -748,6 +755,35 @@ function mapTagToTool(tagName: string): ShapeTool {
   if (LAYOUT_TAGS.has(tagName)) return "rectangle";
   if (tagName === "LI" || tagName === "BLOCKQUOTE" || tagName === "PRE" || tagName === "CODE") return "paragraph";
   return "paragraph";
+}
+
+function formControlLabel(element: Element): string {
+  const ariaLabel = element.getAttribute("aria-label")?.trim();
+  if (ariaLabel) return ariaLabel;
+
+  const explicitLabel = element.id
+    ? Array.from(element.ownerDocument.querySelectorAll("label[for]"))
+      .find((label) => label.getAttribute("for") === element.id)
+    : undefined;
+  const sourceLabel = element.closest("label") ?? explicitLabel;
+  if (sourceLabel) {
+    const clone = sourceLabel.cloneNode(true) as Element;
+    clone.querySelectorAll("input, textarea, select, button").forEach((control) => control.remove());
+    const labelText = (clone.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (labelText) return labelText.slice(0, 120);
+  }
+
+  return element.getAttribute("name")?.trim() ?? "";
+}
+
+function selectOptions(element: Element): Array<{ label: string; value: string }> {
+  return Array.from(element.querySelectorAll("option")).slice(0, 100).map((option) => {
+    const label = (option.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    return {
+      label,
+      value: option.getAttribute("value") ?? label,
+    };
+  });
 }
 
 interface HtmlLayoutBox {
@@ -854,7 +890,7 @@ function setWidgetStyles(widget: Widget, styles: CssDeclarations, isContainer: b
   const borderColor = colorToHex(styles["border-color"]);
   const borderWidth = cssLength(styles["border-width"], 0, 0);
 
-  if (isContainer || widget.type === "button" || widget.type === "input") {
+  if (isContainer || ["button", "input", "textarea", "select"].includes(widget.type)) {
     widget.style.fill = background ?? null;
     widget.style.stroke = borderWidth > 0 ? borderColor ?? foreground ?? "#000000" : null;
     widget.style.strokeWidth = borderWidth;
@@ -948,7 +984,7 @@ function createHtmlWidget(
   pathViewBox?: { x: number; y: number; width: number; height: number },
 ): Widget | undefined {
   const tag = element.tagName.toUpperCase();
-  const tool = mapTagToTool(tag);
+  const tool = mapTagToTool(element);
   if (tag === "SVG") return undefined;
   if (tag === "PATH" && !svgPathData(element)) return undefined;
 
@@ -964,22 +1000,58 @@ function createHtmlWidget(
 
   if (tool === "button") {
     props = {
-      label: text,
+      label: tag === "INPUT" ? element.getAttribute("value") ?? text : text,
       variant: "primary",
       state: "default",
       fontSize,
       fontFamily,
       textColor: colorToHex(styles.color),
+      submitButton: tag === "INPUT"
+        ? ["submit", "image"].includes(element.getAttribute("type")?.toLowerCase() ?? "")
+        : element.getAttribute("type")?.toLowerCase() === "submit",
     };
   } else if (tool === "input") {
     props = {
-      label: element.getAttribute("aria-label") ?? element.getAttribute("name") ?? "",
+      label: formControlLabel(element),
       placeholder: element.getAttribute("placeholder") ?? text,
       value: element.getAttribute("value") ?? "",
       type: element.getAttribute("type") ?? "text",
+      name: element.getAttribute("name") ?? "",
+      required: element.hasAttribute("required"),
       fontSize,
       fontFamily,
       textColor: colorToHex(styles.color),
+    };
+  } else if (tool === "textarea") {
+    props = {
+      label: formControlLabel(element),
+      placeholder: element.getAttribute("placeholder") ?? "",
+      value: element.textContent ?? "",
+      name: element.getAttribute("name") ?? "",
+      required: element.hasAttribute("required"),
+      fontSize,
+      fontFamily,
+      textColor: colorToHex(styles.color),
+    };
+  } else if (tool === "select") {
+    props = {
+      label: formControlLabel(element),
+      placeholder: element.getAttribute("aria-placeholder") ?? "",
+      value: (element as HTMLSelectElement).value,
+      name: element.getAttribute("name") ?? "",
+      required: element.hasAttribute("required"),
+      options: selectOptions(element),
+      fontSize,
+      fontFamily,
+      textColor: colorToHex(styles.color),
+    };
+  } else if (tag === "FORM") {
+    props = {
+      label: element.getAttribute("aria-label") ?? element.getAttribute("name") ?? "Form",
+      layout: "freeform",
+      gap: 0,
+      padding: 0,
+      previewOnly: true,
     };
   } else if (tool === "image") {
     props = { ...safeImageSource(element), fileName: "", alt: element.getAttribute("alt") ?? "" };
@@ -1188,7 +1260,7 @@ function renderElementTree(
     width,
     height: Math.max(1, Math.min(16_384, widgetHeight)),
   };
-  const widget = willRender && tag !== "BODY" && state.widgets.length < MAX_IMPORTED_WIDGETS
+  const widget = willRender && tag !== "BODY" && tag !== "LABEL" && state.widgets.length < MAX_IMPORTED_WIDGETS
     ? createHtmlWidget(
       element,
       styles,
@@ -1206,7 +1278,7 @@ function renderElementTree(
   const childStartX = left + paddingLeft;
   const childStartY = top + paddingTop;
   const childWidth = Math.max(1, width - paddingLeft - paddingRight);
-  const children = (isContainer || tag === "TABLE" || tag === "SVG")
+  const children = (isContainer || tag === "TABLE" || tag === "SVG" || tag === "LABEL")
     ? Array.from(element.children)
       .filter((child) => (
         !SKIPPED_TAGS.has(child.tagName.toUpperCase()) ||
@@ -1225,7 +1297,7 @@ function renderElementTree(
     ? Math.max(1, Math.min(12, Number(gridColumns) || splitCssTokens(styles["grid-template-columns"] ?? "").length || 1))
     : 1;
 
-  if (isContainer && directText && state.widgets.length < MAX_IMPORTED_WIDGETS) {
+  if ((isContainer || tag === "LABEL") && directText && state.widgets.length < MAX_IMPORTED_WIDGETS) {
     const textElement = element.ownerDocument.createElement("p");
     textElement.textContent = directText;
     const textHeight = Math.max(1, Math.ceil(directText.length * fontSize * 0.55 / childWidth)) * lineHeight;
@@ -1363,7 +1435,7 @@ function renderElementTree(
 
   const measuredHeight = explicitHeight
     ? desiredHeight
-    : isContainer
+    : isContainer || tag === "LABEL"
       ? Math.max(minHeight, 32, childBottom - top + paddingBottom - (children.length ? gap : 0))
       : desiredHeight;
   if (widget) widget.height = Math.max(1, Math.min(16_384, measuredHeight));
