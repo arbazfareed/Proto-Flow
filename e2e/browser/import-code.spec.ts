@@ -309,7 +309,7 @@ test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", 
   await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast"))
-    .toContainText("Converted 2 of 2 detected tab or accordion patterns to Dynamic Panels; 0 remained regular widgets.");
+    .toContainText("Converted 2 of 2 selected tab or accordion patterns to Dynamic Panels; 0 were not selected and 0 selected candidates remained regular widgets.");
 
   const previewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();
@@ -327,7 +327,7 @@ test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", 
   await preview.close();
 });
 
-test("PF-T817 reviews detections and lets users leave patterns unconverted", async ({ page }) => {
+test("PF-T818 selects individual conversion candidates before importing pages", async ({ page }) => {
   await startWorkspace(page, "Blank project");
   await page.getByRole("button", { name: "Import Code" }).click();
 
@@ -352,26 +352,27 @@ test("PF-T817 reviews detections and lets users leave patterns unconverted", asy
 
   await page.getByRole("button", { name: "Review import" }).click();
   const review = page.getByRole("region", { name: "Import review" });
-  await expect(review).toContainText("1 accordion");
-  await expect(review).toContainText("2 repeated HTML candidates");
   const panelOption = review.getByRole("checkbox", {
-    name: /Convert tabs and accordions to Dynamic Panels/,
+    name: /Convert accordion "More"/,
   });
-  const symbolOption = review.getByRole("checkbox", {
-    name: /Extract repeated blocks as shared Symbols/,
+  const headerOption = review.getByRole("checkbox", {
+    name: /Create Symbol from <site-nav>/,
+  });
+  const nestedLinkOption = review.getByRole("checkbox", {
+    name: /Create Symbol from <About>/,
   });
   await expect(panelOption).toBeChecked();
-  await expect(symbolOption).toBeChecked();
+  await expect(headerOption).toBeChecked();
   await panelOption.uncheck();
-  await symbolOption.uncheck();
+  await nestedLinkOption.uncheck();
   await page.getByRole("button", { name: "Import selected" }).click();
 
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast"))
-    .toContainText("Kept 1 detected tab or accordion patterns as regular widgets (conversion was turned off).");
+    .toContainText("Skipped all 1 detected tab or accordion patterns; they remained regular widgets.");
   await expect(page.locator(".toast"))
-    .toContainText("Kept 2 repeated HTML candidates separate (Symbol extraction was turned off).");
-  await expect(page.locator(".symbol-library .symbol-library-item")).toHaveCount(0);
+    .toContainText("Created 1 of 1 selected repeated HTML candidates as shared Symbols; 1 were not selected and 0 selected candidates remained separate.");
+  await expect(page.locator(".symbol-library .symbol-library-item")).toHaveCount(1);
 });
 
 test("PF-T810 imports multiple HTML pages as screens and links imported navigation", async ({ page }) => {
@@ -449,7 +450,7 @@ test("PF-T815 extracts repeated page components into editable shared Symbols", a
   await reviewAndImportCode(page);
   await expect(dialog).not.toBeVisible();
   await expect(page.locator(".toast"))
-    .toContainText("Created 1 of 2 repeated HTML candidates as shared Symbols; 1 remained separate.");
+    .toContainText("Created 1 of 2 selected repeated HTML candidates as shared Symbols; 0 were not selected and 1 selected candidates remained separate.");
 
   const symbolLibrary = page.locator(".symbol-library");
   await expect(symbolLibrary.locator(".symbol-library-item")).toHaveCount(1);

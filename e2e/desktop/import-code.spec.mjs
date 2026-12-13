@@ -342,7 +342,9 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     await dialog.waitForDisplayed({ reverse: true });
     await browser.waitUntil(async () => (await $(".toast").getText()).includes("Imported 2 pages."));
     const importToast = await $(".toast").getText();
-    if (!importToast.includes("Created 1 of 2 repeated HTML candidates as shared Symbols; 1 remained separate.")) {
+    if (!importToast.includes(
+      "Created 1 of 2 selected repeated HTML candidates as shared Symbols; 0 were not selected and 1 selected candidates remained separate.",
+    )) {
       throw new Error(`Repeated HTML extraction was not reported: ${importToast}`);
     }
     await $('//button[@role="tab" and normalize-space(.)="Elements"]').click();

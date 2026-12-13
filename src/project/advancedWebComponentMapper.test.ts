@@ -4,6 +4,7 @@ import { collectWidgetsDeep, getPanelStates } from "./dynamicPanels";
 import { importHtmlToWidgets } from "./htmlImport";
 import {
   analyzeAdvancedWebComponents,
+  getAdvancedWebComponentCandidates,
   mapAdvancedWebComponents,
 } from "./advancedWebComponentMapper";
 
@@ -34,6 +35,26 @@ describe("mapAdvancedWebComponents", () => {
     expect(analyzeAdvancedWebComponents(html)).toEqual({ tabs: 1, accordions: 1 });
     expect(analyzeAdvancedWebComponents("<ul><li>Ordinary list</li></ul>"))
       .toEqual({ tabs: 0, accordions: 0 });
+  });
+
+  it("converts only the selected Dynamic Panel candidates", () => {
+    const html = `
+      <details><summary>Shipping</summary><p>Shipping details</p></details>
+      <details><summary>Returns</summary><p>Return details</p></details>
+    `;
+    const candidates = getAdvancedWebComponentCandidates(html);
+    const selected = candidates.find(({ label }) => label === "Returns");
+    expect(selected).toBeDefined();
+
+    const mapping = mapAdvancedWebComponents(
+      html,
+      importHtmlToWidgets(html, "", 900),
+      { selectedSourceKeys: new Set([selected!.sourceKey]) },
+    );
+
+    expect(mapping.convertedCount).toBe(1);
+    expect(mapping.widgets.filter(({ type }) => type === "dynamic-panel")).toHaveLength(1);
+    expect(mapping.interactions).toHaveLength(2);
   });
 
   it("converts details into closed and open states with triggers for both directions", () => {

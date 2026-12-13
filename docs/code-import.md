@@ -85,11 +85,11 @@ For example, an imported page with the path `about.html` can be linked with `<a 
 
 When the same HTML subtree, attributes, and computed styles appear on at least two imported pages, ProtoFlow can convert the repeated block into a shared Symbol. Editing the Symbol master updates its instances across those pages. Blocks that differ in markup or computed styling may not match and remain separate.
 
-## Review conversions before importing (PF-T817)
+## Review conversions before importing (PF-T818)
 
-Choose **Review import** to see detected tab/accordion patterns and repeated HTML candidates before changing the canvas. The review lists candidate element types and the pages where repeated blocks occur. Use the checkboxes to enable or skip Dynamic Panel conversion and shared Symbol extraction for the import.
+Choose **Review import** to see detected tab/accordion patterns and repeated HTML candidates before changing the canvas. Select or clear each Dynamic Panel candidate per page and each repeated-block candidate independently; **Select all** and **Clear** are available for both groups.
 
-The counts are detections, not guarantees: a pattern may remain a regular widget if its canvas structure cannot be mapped, and repeated blocks may remain separate if their imported widgets do not match. The completion notification reports what was converted and what stayed separate. Unrecognized JavaScript-driven controls, backend logic, and unsupported CSS/layout are not converted.
+Selections are not guarantees: a selected pattern may remain a regular widget if its canvas structure cannot be mapped, and selected repeated blocks may remain separate if their imported widgets do not match. Nested repeated blocks can overlap; when a larger selected block is converted, an overlapping nested candidate may be skipped. The completion notification reports converted, unselected, and selected-but-unconverted candidates. Unrecognized JavaScript-driven controls, backend logic, and unsupported CSS/layout are not converted.
 
 ## Interactions and JavaScript events
 

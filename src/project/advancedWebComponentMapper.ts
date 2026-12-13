@@ -6,6 +6,7 @@ type AccordionPattern = {
   type: "accordion";
   sourceKey: string;
   summarySourceKey: string;
+  name: string;
   isOpen: boolean;
 };
 
@@ -34,6 +35,12 @@ export interface AdvancedWebComponentMapping {
   widgets: Widget[];
   interactions: PanelStateInteraction[];
   convertedCount: number;
+}
+
+export interface AdvancedWebComponentCandidate {
+  sourceKey: string;
+  type: "tabs" | "accordion";
+  label: string;
 }
 
 function isRole(element: Element, role: string): boolean {
@@ -175,6 +182,7 @@ function findPatterns(html: string): {
         type: "accordion",
         sourceKey,
         summarySourceKey,
+        name: summary.textContent?.replace(/\s+/g, " ").trim() || "Accordion",
         isOpen: details.hasAttribute("open"),
       });
     }
@@ -189,6 +197,16 @@ function findPatterns(html: string): {
         : pattern.tabs.map(({ panelSourceKey }) => panelSourceKey),
     ),
   };
+}
+
+export function getAdvancedWebComponentCandidates(html: string): AdvancedWebComponentCandidate[] {
+  return findPatterns(html).patterns.map((pattern) => ({
+    sourceKey: pattern.sourceKey,
+    type: pattern.type,
+    label: pattern.type === "accordion"
+      ? pattern.name
+      : namesForTabs(pattern.tabs).join(", "),
+  }));
 }
 
 export function analyzeAdvancedWebComponents(html: string): {
@@ -388,6 +406,7 @@ function applyTabs(
 export function mapAdvancedWebComponents(
   html: string,
   importedWidgets: Widget[],
+  options?: { selectedSourceKeys?: ReadonlySet<string> },
 ): AdvancedWebComponentMapping {
   const { patterns } = findPatterns(html);
   let widgets = [...importedWidgets];
@@ -398,6 +417,7 @@ export function mapAdvancedWebComponents(
   );
 
   for (const pattern of orderedPatterns) {
+    if (options?.selectedSourceKeys && !options.selectedSourceKeys.has(pattern.sourceKey)) continue;
     const nestingDepth = patterns.filter((parent) => containsPattern(parent, pattern)).length;
     if (nestingDepth >= 5) continue;
     const converted = pattern.type === "accordion"

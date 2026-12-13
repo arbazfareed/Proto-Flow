@@ -36,7 +36,7 @@ describe("PF-T816 Windows desktop imported components", () => {
     await dialog.waitForDisplayed({ reverse: true });
     await browser.waitUntil(async () =>
       (await $(".toast").getText()).includes(
-        "Converted 2 of 2 detected tab or accordion patterns to Dynamic Panels; 0 remained regular widgets.",
+        "Converted 2 of 2 selected tab or accordion patterns to Dynamic Panels; 0 were not selected and 0 selected candidates remained regular widgets.",
       ),
     );
 

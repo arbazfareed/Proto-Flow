@@ -58,7 +58,10 @@ describe("ImportCodeDialog", () => {
     }, null, [], expect.objectContaining({
       html: "<h1>Canvas import</h1>",
       css: "h1 { color: red; }",
-    }), { dynamicPanels: false, sharedSymbols: false });
+    }), expect.any(String), {
+      dynamicPanelSourceKeysByPageId: expect.any(Object),
+      repeatedHtmlSignatures: [],
+    });
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
@@ -109,7 +112,8 @@ describe("ImportCodeDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
     await waitFor(() => expect(onRenderPages).toHaveBeenCalledOnce());
     const [pages, conversionOptions] = onRenderPages.mock.calls[0];
-    expect(conversionOptions).toEqual({ dynamicPanels: false, sharedSymbols: false });
+    expect(Object.values(conversionOptions.dynamicPanelSourceKeysByPageId).flat()).toEqual([]);
+    expect(conversionOptions.repeatedHtmlSignatures).toEqual([]);
     expect(pages).toHaveLength(2);
     expect(pages[0]).toMatchObject({
       page: { path: "index.html" },
@@ -130,7 +134,7 @@ describe("ImportCodeDialog", () => {
     expect(onRenderOnCanvas).not.toHaveBeenCalled();
   });
 
-  it("summarizes detected conversions and passes the user's opt-outs to import", async () => {
+  it("passes individual candidate selections to import", async () => {
     const onRenderPages = vi.fn((
       _pages: ImportedCodePageRender[],
       _conversionOptions: ImportConversionOptions,
@@ -163,25 +167,28 @@ describe("ImportCodeDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Review import" }));
 
-    expect(screen.getByRole("region", { name: "Import review" })).toHaveTextContent("1 accordion");
-    expect(screen.getByRole("region", { name: "Import review" })).toHaveTextContent("2 repeated HTML candidates");
-    const panelsOption = screen.getByRole("checkbox", {
-      name: /Convert tabs and accordions to Dynamic Panels/,
+    const accordionOption = screen.getByRole("checkbox", {
+      name: /Convert accordion "More"/,
     });
-    const symbolsOption = screen.getByRole("checkbox", {
-      name: /Extract repeated blocks as shared Symbols/,
+    const headerOption = screen.getByRole("checkbox", {
+      name: /Create Symbol from <header>/,
     });
-    expect(panelsOption).toBeChecked();
-    expect(symbolsOption).toBeChecked();
-    fireEvent.click(panelsOption);
-    fireEvent.click(symbolsOption);
+    const nestedLinkOption = screen.getByRole("checkbox", {
+      name: /Create Symbol from <About>/,
+    });
+    expect(accordionOption).toBeChecked();
+    expect(headerOption).toBeChecked();
+    expect(nestedLinkOption).toBeChecked();
+    fireEvent.click(accordionOption);
+    fireEvent.click(nestedLinkOption);
+    const headerSignature = headerOption.getAttribute("value");
     fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
 
     await waitFor(() => expect(onRenderPages).toHaveBeenCalledOnce());
-    expect(onRenderPages.mock.calls[0][1]).toEqual({
-      dynamicPanels: false,
-      sharedSymbols: false,
-    });
+    const [pages, conversionOptions] = onRenderPages.mock.calls[0];
+    expect(Object.values(conversionOptions.dynamicPanelSourceKeysByPageId).flat()).toEqual([]);
+    expect(conversionOptions.repeatedHtmlSignatures).toEqual([headerSignature]);
+    expect(pages).toHaveLength(2);
   });
 
   it("extracts embedded document CSS and JavaScript for the sandbox preview", async () => {
@@ -273,7 +280,11 @@ describe("ImportCodeDialog", () => {
           event.currentTarget.textContent = "Saved";
         });`,
       }),
-      { dynamicPanels: false, sharedSymbols: false },
+      expect.any(String),
+      {
+        dynamicPanelSourceKeysByPageId: expect.any(Object),
+        repeatedHtmlSignatures: [],
+      },
     );
   });
 
