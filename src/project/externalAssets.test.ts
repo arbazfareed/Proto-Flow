@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { resolveExternalAssets } from "./externalAssets";
+import { resolveExternalAssets, resolveImportedFontFaces } from "./externalAssets";
 
 describe("resolveExternalAssets", () => {
   it("fetches linked CSS, nested imports, script sources, and images", async () => {
@@ -117,5 +117,67 @@ describe("resolveExternalAssets", () => {
 
     expect(result.html).toContain("photo.svg");
     expect(result.warnings.join(" ")).toContain("Only PNG, JPEG, GIF, and WebP");
+  });
+});
+
+describe("resolveImportedFontFaces", () => {
+  it("loads font faces from provider stylesheets and inline data without fetching other CSS assets", async () => {
+    const fontBytes = Uint8Array.from([1, 2, 3]);
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://fonts.googleapis.com/css2?family=Provider+Sans") {
+        return new Response(
+          '@font-face{font-family:"Provider Sans";font-style:normal;font-weight:100 900;' +
+            'src:url(https://fonts.gstatic.com/provider.woff2) format("woff2");' +
+            'unicode-range:U+0000-00FF}' +
+            '.unused{background-image:url(https://assets.example.test/image.png)}',
+          { headers: { "content-type": "text/css" } },
+        );
+      }
+      if (url === "https://fonts.gstatic.com/provider.woff2") {
+        return new Response(fontBytes, { headers: { "content-type": "font/woff2" } });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    const result = await resolveImportedFontFaces(
+      '<!doctype html><html><head><link rel="stylesheet" ' +
+        'href="https://fonts.googleapis.com/css2?family=Provider+Sans">' +
+        '<style>@font-face{font-family:"Inline Sans";src:url(data:font/woff2;base64,AQID) ' +
+        'format("woff2");font-weight:400}</style></head><body><h1>Test</h1></body></html>',
+      "",
+      { fetcher },
+    );
+
+    expect(result.fontFaces).toEqual([
+      { family: "Inline Sans", source: fontBytes, weight: "400", style: "normal" },
+      {
+        family: "Provider Sans",
+        source: fontBytes,
+        weight: "100 900",
+        style: "normal",
+        unicodeRange: "U+0000-00FF",
+      },
+    ]);
+    expect(result.failedFamilies).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://fonts.googleapis.com/css2?family=Provider+Sans",
+      "https://fonts.gstatic.com/provider.woff2",
+    ]);
+  });
+
+  it("uses the system fallback and does not fetch insecure font URLs", async () => {
+    const fetcher = vi.fn();
+    const result = await resolveImportedFontFaces(
+      '<style>@font-face{font-family:"Private Sans";src:url(http://127.0.0.1/private.woff2)}</style>',
+      "",
+      { fetcher },
+    );
+
+    expect(result.fontFaces).toEqual([]);
+    expect(result.failedFamilies).toEqual(["Private Sans"]);
+    expect(result.warnings.join(" ")).toContain("Only public HTTPS font files can be fetched");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

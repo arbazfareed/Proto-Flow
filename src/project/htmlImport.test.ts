@@ -103,6 +103,22 @@ describe("importHtmlToWidgets", () => {
     expect(widgets.slice(1).every(({ groupId }) => groupId === widgets[0].id)).toBe(true);
   });
 
+  it("preserves imported font stacks and appends a system fallback when needed", () => {
+    const [externalFont] = importHtmlToWidgets(
+      "<h1 class='custom'>Custom font</h1>",
+      ".custom { font-family: 'Brand Display'; }",
+      1200,
+    );
+    const [fontStack] = importHtmlToWidgets(
+      "<h1 class='custom'>Custom font</h1>",
+      ".custom { font-family: 'Brand Display', Georgia; }",
+      1200,
+    );
+
+    expect(externalFont.props.fontFamily).toBe("Brand Display, Arial, sans-serif");
+    expect(fontStack.props.fontFamily).toBe("Brand Display, Georgia");
+  });
+
   it("preserves nested positions and applies container-only layout styles", () => {
     const widgets = importHtmlToWidgets(
       `<main style="width: 400px; padding: 12px; background-color: #f0f0f0"><section style="padding-left: 8px; padding-top: 6px"><h1>Title</h1><p>Body</p></section></main>`,
@@ -206,7 +222,7 @@ describe("importHtmlToWidgets", () => {
     const cards = widgets.filter(({ name }) => name === "card");
 
     expect(hero?.style.fill).toBe("#e4f8ee");
-    expect(heroHeading?.props.fontFamily).toBe("Arial");
+    expect(heroHeading?.props.fontFamily).toBe("Arial, sans-serif");
     expect(heroImage?.props.src).toBe("https://images.example.test/hero.png");
     expect(cards).toHaveLength(3);
     expect(cards[0].x).toBeLessThan(cards[1].x);

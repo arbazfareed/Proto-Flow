@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect } from "@wdio/globals";
 
@@ -55,6 +55,22 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
 
     const assetResolver = await $('[aria-label="External asset resolver"]');
     const htmlEditor = await $('[aria-label="HTML code"]');
+    const setTextareaValue = async (selector, value) => {
+      await browser.execute((textareaSelector, nextValue) => {
+        const textarea = document.querySelector(textareaSelector);
+        if (!(textarea instanceof HTMLTextAreaElement)) {
+          throw new Error(`Could not find textarea ${textareaSelector}`);
+        }
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+        if (!setter) throw new Error("Could not update the code editor");
+        setter.call(textarea, nextValue);
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        textarea.dispatchEvent(new Event("change", { bubbles: true }));
+      }, selector, value);
+      await browser.waitUntil(async () =>
+        await $(selector).getValue() === value,
+      );
+    };
     await htmlEditor.setValue('<img src="http://assets.example.test/photo.png" alt="Photo">');
     await assetResolver.scrollIntoView();
     await $('[aria-label="Resolve external assets"]').click();
@@ -215,6 +231,55 @@ describe("PF-T803 Windows desktop HTML canvas rendering", () => {
     );
 
     await $("#import-code-tab-html").click();
+    const desktopFontBytes = readFileSync(new URL(
+      "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+      import.meta.url,
+    )).toString("base64");
+    const desktopFontCss = `@font-face {
+      font-family: "ProtoFlow Desktop Font";
+      src: url(data:font/woff2;base64,${desktopFontBytes}) format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+    #desktop-font-title { font-family: "ProtoFlow Desktop Font", Arial, sans-serif; }`;
+    await $("#import-code-tab-html").click();
+    await htmlEditor.setValue('<main><h1 id="desktop-font-title">Windows desktop font</h1></main>');
+    await $("#import-code-tab-css").click();
+    await setTextareaValue('[aria-label="CSS code"]', desktopFontCss);
+    await $("#import-code-tab-html").click();
+    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await dialog.waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () => browser.execute(() =>
+      Array.from(document.fonts).some((font) =>
+        font.family === "ProtoFlow Desktop Font" && font.status === "loaded",
+      ),
+    ), { timeout: 15_000, interval: 200 });
+    await searchLayers("desktop-font-title");
+    const desktopFontRow = await findLayerRow("desktop-font-title");
+    await desktopFontRow.$(".layer-select").click();
+    await expect($('[aria-label="Font family"]'))
+      .toHaveValue("ProtoFlow Desktop Font, Arial, sans-serif");
+
+    await $('[aria-label="Import Code"]').click();
+    await $("#import-code-tab-html").click();
+    await htmlEditor.setValue('<main><h1 id="failed-font-title" style="font-family: \'Broken Desktop Font\'">Fallback font</h1></main>');
+    await $("#import-code-tab-css").click();
+    await $('[aria-label="CSS code"]').setValue(
+      '@font-face{font-family:"Broken Desktop Font";src:url(data:font/woff2;base64,AQID)}',
+    );
+    await $("#import-code-tab-html").click();
+    await $('//button[normalize-space(.)="Render on Canvas"]').click();
+    await dialog.waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () =>
+      (await $(".toast").getText()).includes("system fallbacks are in use"),
+    );
+    await searchLayers("failed-font-title");
+    const failedFontRow = await findLayerRow("failed-font-title");
+    await failedFontRow.$(".layer-select").click();
+    await expect($('[aria-label="Font family"]'))
+      .toHaveValue("Broken Desktop Font, Arial, sans-serif");
+
+    await $('[aria-label="Import Code"]').click();
     const homePage = `<!doctype html><html><head><title>Home</title></head><body>
       <main><h1>Home page</h1><a href="about.html">Read about</a></main>
     </body></html>`;

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "playwright/test";
 import { startWorkspace } from "./workspace";
 
@@ -296,4 +297,87 @@ test("PF-T811 imports media queries and reapplies styles for the active breakpoi
     await activeBreakpoint.selectOption(await option.getAttribute("value") ?? "");
     await expect(fontSize).toHaveValue(expectedSize);
   }
+});
+
+test("PF-T812 loads Google Fonts on the canvas and keeps a system fallback", async ({ page }) => {
+  const fontBytes = await readFile(new URL(
+    "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+    import.meta.url,
+  ));
+  const stylesheetUrl = "https://fonts.googleapis.com/css2?family=ProtoFlow+Test";
+  const fontUrl = "https://fonts.gstatic.com/protoflow-test.woff2";
+  await page.route(stylesheetUrl, (route) => route.fulfill({
+    contentType: "text/css",
+    headers: { "access-control-allow-origin": "*" },
+    body: `@font-face {
+      font-family: "ProtoFlow Test";
+      font-style: normal;
+      font-weight: 100 900;
+      src: url("${fontUrl}") format("woff2");
+    }`,
+  }));
+  await page.route(fontUrl, (route) => route.fulfill({
+    contentType: "font/woff2",
+    headers: { "access-control-allow-origin": "*" },
+    body: fontBytes,
+  }));
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+  await page.getByRole("textbox", { name: "HTML code" }).fill(
+    '<main><h1 id="google-font-title" style="font-family: \'ProtoFlow Test\', sans-serif">Google font on canvas</h1></main>' +
+      `<link rel="stylesheet" href="${stylesheetUrl}">`,
+  );
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+
+  await expect(page.getByRole("dialog", { name: "Import code" })).not.toBeVisible();
+  await expect.poll(() => page.evaluate(() => Array.from(document.fonts).some(
+    (font) => font.family === "ProtoFlow Test" && font.status === "loaded",
+  ))).toBe(true);
+  const layerSearch = page.getByRole("searchbox", { name: "Search layers" });
+  await layerSearch.fill("google-font-title");
+  const fontRow = page.locator(".layer-row").filter({
+    has: page.locator(".layer-name", { hasText: "google-font-title" }),
+  });
+  await expect(fontRow).toBeVisible();
+  await fontRow.locator(".layer-select").click();
+  await expect(page.getByLabel("Font family"))
+    .toHaveValue("ProtoFlow Test, sans-serif");
+});
+
+test("PF-T812 falls back to system fonts when an external font cannot load", async ({ page }) => {
+  const stylesheetUrl = "https://fonts.googleapis.com/css2?family=Missing+ProtoFlow+Font";
+  const fontUrl = "https://fonts.gstatic.com/missing-protoflow-font.woff2";
+  await page.route(stylesheetUrl, (route) => route.fulfill({
+    contentType: "text/css",
+    headers: { "access-control-allow-origin": "*" },
+    body: `@font-face {
+      font-family: "Missing ProtoFlow Font";
+      src: url("${fontUrl}") format("woff2");
+    }`,
+  }));
+  await page.route(fontUrl, (route) => route.fulfill({
+    status: 404,
+    headers: { "access-control-allow-origin": "*" },
+    body: "Font not found",
+  }));
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Import Code" }).click();
+  await page.getByRole("textbox", { name: "HTML code" }).fill(
+    '<main><h1 id="fallback-font-title" style="font-family: \'Missing ProtoFlow Font\', sans-serif">System fallback</h1></main>' +
+      `<link rel="stylesheet" href="${stylesheetUrl}">`,
+  );
+  await page.getByRole("button", { name: "Render on Canvas" }).click();
+
+  await expect(page.getByRole("dialog", { name: "Import code" })).not.toBeVisible();
+  await expect(page.locator(".toast")).toContainText(
+    "Some imported fonts could not be loaded; system fallbacks are in use.",
+  );
+  const layerSearch = page.getByRole("searchbox", { name: "Search layers" });
+  await layerSearch.fill("fallback-font-title");
+  const fontRow = page.locator(".layer-row").filter({
+    has: page.locator(".layer-name", { hasText: "fallback-font-title" }),
+  });
+  await fontRow.locator(".layer-select").click();
+  await expect(page.getByLabel("Font family"))
+    .toHaveValue("Missing ProtoFlow Font, sans-serif");
 });
