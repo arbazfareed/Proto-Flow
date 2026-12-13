@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { collectWidgetsDeep, getPanelStates } from "./dynamicPanels";
+import { importHtmlToWidgets } from "./htmlImport";
+import { mapAdvancedWebComponents } from "./advancedWebComponentMapper";
+
+describe("mapAdvancedWebComponents", () => {
+  beforeEach(() => {
+    let id = 0;
+    vi.stubGlobal("crypto", {
+      randomUUID: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("converts details into closed and open states with triggers for both directions", () => {
+    const html = `
+      <details>
+        <summary>Shipping details</summary>
+        <p>Orders ship in two business days.</p>
+      </details>
+    `;
+    const mapping = mapAdvancedWebComponents(html, importHtmlToWidgets(html, "", 900));
+    const [panel] = mapping.widgets;
+    const states = getPanelStates(panel);
+
+    expect(mapping.convertedCount).toBe(1);
+    expect(panel.type).toBe("dynamic-panel");
+    expect(states.map(({ name }) => name)).toEqual(["Closed", "Open"]);
+    expect(states[0].widgets.map(({ props }) => props.text)).toEqual(["Shipping details"]);
+    expect(states[1].widgets.map(({ props }) => props.text)).toEqual([
+      "Shipping details",
+      "Orders ship in two business days.",
+    ]);
+    expect(states[0].widgets[0].id).not.toBe(states[1].widgets[0].id);
+    expect(mapping.interactions).toEqual([
+      {
+        triggerWidgetId: states[0].widgets[0].id,
+        panelId: panel.id,
+        stateId: states[1].id,
+      },
+      {
+        triggerWidgetId: states[1].widgets[0].id,
+        panelId: panel.id,
+        stateId: states[0].id,
+      },
+    ]);
+  });
+
+  it("imports hidden ARIA tab panels into separate interactive Dynamic Panel states", () => {
+    const html = `
+      <style>#pricing { display: none; }</style>
+      <div role="tablist">
+        <button role="tab" aria-controls="overview" aria-selected="true">Overview</button>
+        <button role="tab" aria-controls="pricing">Pricing</button>
+      </div>
+      <section id="overview" role="tabpanel"><h2>Overview content</h2></section>
+      <section id="pricing" role="tabpanel" hidden><p>Pricing content</p></section>
+    `;
+    const imported = importHtmlToWidgets(html, "", 900);
+    const mapping = mapAdvancedWebComponents(html, imported);
+    const panel = mapping.widgets.find(({ type }) => type === "dynamic-panel");
+    const states = panel ? getPanelStates(panel) : [];
+
+    expect(imported.some(({ props }) => props.text === "Pricing content")).toBe(true);
+    expect(states.map(({ name }) => name)).toEqual(["Overview", "Pricing"]);
+    expect(states.map(({ widgets }) => widgets.flatMap(({ props }) =>
+      typeof props.text === "string" ? [props.text] : [],
+    )))
+      .toEqual([["Overview content"], ["Pricing content"]]);
+    expect(panel?.props.activeStateId).toBe(states[0].id);
+    expect(mapping.interactions).toHaveLength(2);
+    expect(mapping.interactions.every(({ panelId }) => panelId === panel?.id)).toBe(true);
+    expect(mapping.interactions.map(({ stateId }) => stateId)).toEqual(states.map(({ id }) => id));
+  });
+
+  it("recognizes hash-linked unordered-list tabs and keeps their list items clickable", () => {
+    const html = `
+      <ul>
+        <li><a href="#alpha">Alpha</a></li>
+        <li><a href="#beta">Beta</a></li>
+      </ul>
+      <div id="alpha"><p>Alpha content</p></div>
+      <div id="beta"><p>Beta content</p></div>
+    `;
+    const mapping = mapAdvancedWebComponents(html, importHtmlToWidgets(html, "", 900));
+    const panel = mapping.widgets.find(({ type }) => type === "dynamic-panel");
+    const states = panel ? getPanelStates(panel) : [];
+    const ids = collectWidgetsDeep(mapping.widgets).map(({ id }) => id);
+
+    expect(states.map(({ name }) => name)).toEqual(["Alpha", "Beta"]);
+    expect(mapping.interactions).toHaveLength(2);
+    expect(mapping.interactions.map(({ triggerWidgetId }) => triggerWidgetId))
+      .toEqual(expect.arrayContaining(mapping.widgets
+        .filter(({ name }) => name === "li")
+        .map(({ id }) => id)));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("does not convert ordinary lists or details without a summary", () => {
+    const html = `
+      <ul><li><a href="/one">One</a></li><li><a href="/two">Two</a></li></ul>
+      <details><p>Unlabelled content</p></details>
+    `;
+    const mapping = mapAdvancedWebComponents(html, importHtmlToWidgets(html, "", 900));
+
+    expect(mapping.convertedCount).toBe(0);
+    expect(mapping.interactions).toEqual([]);
+    expect(mapping.widgets.every(({ type }) => type !== "dynamic-panel")).toBe(true);
+  });
+
+  it("maps nested tabs and accordions without losing either interaction set", () => {
+    const html = `
+      <details>
+        <summary>Account</summary>
+        <div role="tablist">
+          <button role="tab" aria-controls="profile">Profile</button>
+          <button role="tab" aria-controls="security">Security</button>
+        </div>
+        <section id="profile" role="tabpanel"><p>Profile content</p></section>
+        <section id="security" role="tabpanel"><p>Security content</p></section>
+      </details>
+    `;
+    const mapping = mapAdvancedWebComponents(html, importHtmlToWidgets(html, "", 900));
+    const panels = collectWidgetsDeep(mapping.widgets).filter(({ type }) => type === "dynamic-panel");
+
+    expect(mapping.convertedCount).toBe(2);
+    expect(panels).toHaveLength(2);
+    expect(mapping.interactions).toHaveLength(4);
+    expect(new Set(collectWidgetsDeep(mapping.widgets).map(({ id }) => id)).size)
+      .toBe(collectWidgetsDeep(mapping.widgets).length);
+  });
+});

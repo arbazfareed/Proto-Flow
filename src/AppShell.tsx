@@ -43,6 +43,8 @@ import type {
   ImportedCodePageRender,
 } from "./layout/ImportCodeDialog";
 import { findRequiredIcons, importHtmlToWidgets } from "./project/htmlImport";
+import { mapAdvancedWebComponents } from "./project/advancedWebComponentMapper";
+import { collectWidgetsDeep, mapWidgetsDeep } from "./project/dynamicPanels";
 import { loadImportedFonts } from "./project/importedFonts";
 import {
   getImportedHtmlGeometryUpdates,
@@ -1065,9 +1067,10 @@ function AppShell() {
     const groupId = importCodeGroup?.screenId === screenId
       ? importCodeGroup.id
       : crypto.randomUUID();
-    const previousImportedWidgets = screen.widgets.filter(
+    const previousImportedRoots = screen.widgets.filter(
       (widget) => widget.props.importedCodeId === groupId,
     );
+    const previousImportedWidgets = collectWidgetsDeep(previousImportedRoots);
     const firstZIndex = previousImportedWidgets.length > 0
       ? Math.min(...previousImportedWidgets.map((widget) => widget.zIndex))
       : screen.widgets.reduce((highest, widget) => Math.max(highest, widget.zIndex), -1) + 1;
@@ -1088,7 +1091,7 @@ function AppShell() {
       widget.id,
       previousByNodeId.get(String(widget.props.importedNodeId))?.id ?? widget.id,
     ]));
-    const importedWidgets: Widget[] = parsedWidgets.map((widget) => {
+    const importedWidgetRoots: Widget[] = parsedWidgets.map((widget) => {
       const existing = previousByNodeId.get(String(widget.props.importedNodeId));
       return {
         ...widget,
@@ -1097,44 +1100,65 @@ function AppShell() {
         props: { ...widget.props, importedCodeId: groupId },
       };
     });
+    const advancedMapping = mapAdvancedWebComponents(html, importedWidgetRoots);
+    const importedWidgets = advancedMapping.widgets;
+    const importedWidgetTree = collectWidgetsDeep(importedWidgets);
     const importedRules: ReturnType<typeof createInteractionRule>[] = [];
-    if (interactionBinding) {
-      const widget = importedWidgets.find(
-        (candidate) => candidate.props.importedNodeId === interactionBinding.nodeId,
+    for (const interaction of advancedMapping.interactions) {
+      const widget = importedWidgetTree.find((candidate) =>
+        candidate.id === interaction.triggerWidgetId,
       );
-      if (!widget) throw new Error("The inspected DOM element could not be matched to an imported canvas element.");
-      if (!state.project.screens.some((item) =>
-        item.id === interactionBinding.targetScreenId && item.id !== screenId,
-      )) throw new Error("Choose an existing destination screen for the imported interaction.");
+      if (!widget) throw new Error("An imported tab or accordion trigger could not be matched to its canvas element.");
       const rule = createInteractionRule(widget);
       rule.importedCodeId = groupId;
-      rule.importedNodeId = interactionBinding.nodeId;
       rule.actions[0] = {
-        type: "navigate",
-        target: interactionBinding.targetScreenId,
+        type: "setPanelState",
+        target: interaction.panelId,
+        stateId: interaction.stateId,
       };
       importedRules.push(rule);
     }
+    if (interactionBinding) {
+      const widgets = importedWidgetTree.filter(
+        (candidate) => candidate.props.importedNodeId === interactionBinding.nodeId,
+      );
+      if (widgets.length === 0) throw new Error("The inspected DOM element could not be matched to an imported canvas element.");
+      if (!state.project.screens.some((item) =>
+        item.id === interactionBinding.targetScreenId && item.id !== screenId,
+      )) throw new Error("Choose an existing destination screen for the imported interaction.");
+      for (const widget of widgets) {
+        const rule = createInteractionRule(widget);
+        rule.importedCodeId = groupId;
+        rule.importedNodeId = interactionBinding.nodeId;
+        rule.actions[0] = {
+          type: "navigate",
+          target: interactionBinding.targetScreenId,
+        };
+        importedRules.push(rule);
+      }
+    }
     for (const listener of javascriptListeners) {
-      const widget = importedWidgets.find(
+      const widgets = importedWidgetTree.filter(
         (candidate) => candidate.props.importedNodeId === listener.nodeId,
       );
-      if (!widget) {
+      if (widgets.length === 0) {
         throw new Error(`JavaScript listener target ${listener.selector} could not be matched to an imported canvas element.`);
       }
       if (listener.textValue === undefined) {
         throw new Error(`JavaScript listener on ${listener.selector} has no supported text update to convert.`);
       }
-      const rule = createInteractionRule(widget);
-      rule.importedCodeId = groupId;
-      rule.importedNodeId = listener.nodeId;
-      rule.event = listener.protoFlowEvent;
-      rule.actions[0] = {
-        type: "setWidgetText",
-        target: widget.id,
-        value: listener.textValue,
-      };
-      importedRules.push(rule);
+      for (const widget of widgets) {
+        const rule = createInteractionRule(widget);
+        rule.importedCodeId = groupId;
+        rule.importedNodeId = listener.nodeId;
+        rule.event = listener.protoFlowEvent;
+        rule.actions[0] = {
+          type: "setWidgetText",
+          target: widget.id,
+          value: listener.textValue,
+        };
+        importedRules.push(rule);
+      }
     }
     const importedElementTools = getImportedElementTools(findRequiredIcons(html).requiredIcons);
     const newlyUnlockedTools = importedElementTools.filter(
@@ -1147,7 +1171,7 @@ function AppShell() {
       ...screen.widgets.filter((widget) => widget.props.importedCodeId !== groupId),
       ...importedWidgets,
     ];
-    const importedWidgetIds = new Set(importedWidgets.map((widget) => widget.id));
+    const importedWidgetIds = new Set(importedWidgetTree.map((widget) => widget.id));
     const previousImportedWidgetIds = new Set(previousImportedWidgets.map((widget) => widget.id));
     const interactionRules = [
       ...screen.interactionRules.filter((rule) =>
@@ -1200,8 +1224,11 @@ function AppShell() {
     const unlockMessage = newlyUnlockedTools.length > 0
       ? `Unlocked ${newlyUnlockedTools.length} new ${newlyUnlockedTools.length === 1 ? "element" : "elements"} from imported code.`
       : "";
-    if (unlockMessage || interactionBinding || javascriptListeners.length > 0) {
-      notify([bindingMessage, javascriptMessage, unlockMessage, fontWarning].filter(Boolean).join(" "));
+    const componentMessage = advancedMapping.convertedCount > 0
+      ? `Converted ${advancedMapping.convertedCount} imported tab or accordion ${advancedMapping.convertedCount === 1 ? "pattern" : "patterns"} into interactive Dynamic Panels.`
+      : "";
+    if (unlockMessage || interactionBinding || javascriptListeners.length > 0 || componentMessage) {
+      notify([bindingMessage, javascriptMessage, unlockMessage, componentMessage, fontWarning].filter(Boolean).join(" "));
     } else {
       notify([
         `Rendered ${importedWidgets.length} elements on the canvas.`,
@@ -1233,6 +1260,7 @@ function AppShell() {
     const toolsToUnlock = new Set<ShapeTool>();
     let navigationRuleCount = 0;
     let convertedListenerCount = 0;
+    let convertedComponentCount = 0;
     const failedFontFamilies = new Set<string>();
     let fontWarnings = false;
 
@@ -1261,10 +1289,11 @@ function AppShell() {
         breakpoints,
         layouts,
       );
-      const previousImportedWidgets = existingScreen?.widgets.filter((widget) =>
+      const previousImportedRoots = existingScreen?.widgets.filter((widget) =>
         widget.props.importedPageId === page.id ||
         widget.props.importedPagePath === page.path,
       ) ?? [];
+      const previousImportedWidgets = collectWidgetsDeep(previousImportedRoots);
       const previousByNodeId = new Map(previousImportedWidgets.flatMap((widget) =>
         typeof widget.props.importedNodeId === "string"
           ? [[widget.props.importedNodeId, widget] as const]
@@ -1274,7 +1303,7 @@ function AppShell() {
         widget.id,
         previousByNodeId.get(String(widget.props.importedNodeId))?.id ?? widget.id,
       ]));
-      const importedWidgets: Widget[] = parsedWidgets.map((widget) => {
+      const importedWidgetRoots: Widget[] = parsedWidgets.map((widget) => {
         const existing = previousByNodeId.get(String(widget.props.importedNodeId));
         return {
           ...widget,
@@ -1288,24 +1317,45 @@ function AppShell() {
           },
         };
       });
+      const advancedMapping = mapAdvancedWebComponents(code.html, importedWidgetRoots);
+      convertedComponentCount += advancedMapping.convertedCount;
       const retainedWidgets = existingScreen?.widgets.filter((widget) =>
-        !previousImportedWidgets.some((previous) => previous.id === widget.id),
+        !previousImportedRoots.some((previous) => previous.id === widget.id),
       ) ?? [];
       const firstZIndex = previousImportedWidgets.length > 0
         ? Math.min(...previousImportedWidgets.map((widget) => widget.zIndex))
         : retainedWidgets.reduce((highest, widget) => Math.max(highest, widget.zIndex), -1) + 1;
-      const orderedImportedWidgets = importedWidgets.map((widget, index) => ({
-        ...widget,
-        zIndex: firstZIndex + index,
-      }));
+      const importedWidgetTree = collectWidgetsDeep(advancedMapping.widgets);
+      const firstImportedZIndex = Math.min(...importedWidgetTree.map((widget) => widget.zIndex));
+      const zOffset = firstZIndex - firstImportedZIndex;
+      const orderedImportedWidgets = mapWidgetsDeep(
+        advancedMapping.widgets,
+        (widget) => ({ ...widget, zIndex: widget.zIndex + zOffset }),
+      );
+      const orderedImportedWidgetTree = collectWidgetsDeep(orderedImportedWidgets);
       const interactionRules: ReturnType<typeof createInteractionRule>[] = [];
 
+      for (const interaction of advancedMapping.interactions) {
+        const widget = orderedImportedWidgetTree.find((candidate) =>
+          candidate.id === interaction.triggerWidgetId,
+        );
+        if (!widget) throw new Error("An imported tab or accordion trigger could not be matched to its canvas element.");
+        const rule = createInteractionRule(widget);
+        rule.importedCodeId = importedCodeId;
+        rule.actions[0] = {
+          type: "setPanelState",
+          target: interaction.panelId,
+          stateId: interaction.stateId,
+        };
+        interactionRules.push(rule);
+      }
+
       if (pageData.interactionBinding) {
-        const widget = orderedImportedWidgets.find(
+        const widgets = orderedImportedWidgetTree.filter(
           (candidate) =>
             candidate.props.importedNodeId === pageData.interactionBinding?.nodeId,
         );
-        if (!widget) {
+        if (widgets.length === 0) {
           throw new Error("The inspected DOM element could not be matched to an imported canvas element.");
         }
         if (!initialState.project.screens.some((screen) =>
@@ -1313,50 +1363,56 @@ function AppShell() {
         )) {
           throw new Error("Choose an existing destination screen for the imported interaction.");
         }
-        const rule = createInteractionRule(widget);
-        rule.importedCodeId = importedCodeId;
-        rule.actions[0] = {
-          type: "navigate",
-          target: pageData.interactionBinding.targetScreenId,
-        };
-        interactionRules.push(rule);
+        for (const widget of widgets) {
+          const rule = createInteractionRule(widget);
+          rule.importedCodeId = importedCodeId;
+          rule.actions[0] = {
+            type: "navigate",
+            target: pageData.interactionBinding.targetScreenId,
+          };
+          interactionRules.push(rule);
+        }
       }
 
       for (const listener of pageData.javascriptListeners) {
-        const widget = orderedImportedWidgets.find(
+        const widgets = orderedImportedWidgetTree.filter(
           (candidate) => candidate.props.importedNodeId === listener.nodeId,
         );
-        if (!widget) {
+        if (widgets.length === 0) {
           throw new Error(`JavaScript listener target ${listener.selector} could not be matched to an imported canvas element.`);
         }
         if (listener.textValue === undefined) {
           throw new Error(`JavaScript listener on ${listener.selector} has no supported text update to convert.`);
         }
-        const rule = createInteractionRule(widget);
-        rule.importedCodeId = importedCodeId;
-        rule.event = listener.protoFlowEvent;
-        rule.actions[0] = {
-          type: "setWidgetText",
-          target: widget.id,
-          value: listener.textValue,
-        };
-        interactionRules.push(rule);
-        convertedListenerCount += 1;
+        for (const widget of widgets) {
+          const rule = createInteractionRule(widget);
+          rule.importedCodeId = importedCodeId;
+          rule.event = listener.protoFlowEvent;
+          rule.actions[0] = {
+            type: "setWidgetText",
+            target: widget.id,
+            value: listener.textValue,
+          };
+          interactionRules.push(rule);
+          convertedListenerCount += 1;
+        }
       }
 
       for (const link of pageLinks.filter((candidate) => candidate.sourcePageId === page.id)) {
-        const widget = orderedImportedWidgets.find(
+        const widgets = orderedImportedWidgetTree.filter(
           (candidate) => candidate.props.importedNodeId === link.nodeId,
         );
         const target = screenIds.get(link.targetPageId);
-        if (!widget || !target) {
+        if (widgets.length === 0 || !target) {
           throw new Error(`An imported link on "${page.name}" could not be matched to its destination page.`);
         }
-        const rule = createInteractionRule(widget);
-        rule.importedCodeId = importedCodeId;
-        rule.actions[0] = { type: "navigate", target };
-        interactionRules.push(rule);
-        navigationRuleCount += 1;
+        for (const widget of widgets) {
+          const rule = createInteractionRule(widget);
+          rule.importedCodeId = importedCodeId;
+          rule.actions[0] = { type: "navigate", target };
+          interactionRules.push(rule);
+          navigationRuleCount += 1;
+        }
       }
 
       for (const tool of getImportedElementTools(findRequiredIcons(code.html).requiredIcons)) {
@@ -1422,6 +1478,9 @@ function AppShell() {
     const listenerMessage = convertedListenerCount > 0
       ? `Converted ${convertedListenerCount} JavaScript ${convertedListenerCount === 1 ? "listener" : "listeners"}.`
       : "";
+    const componentMessage = convertedComponentCount > 0
+      ? `Converted ${convertedComponentCount} imported tab or accordion ${convertedComponentCount === 1 ? "pattern" : "patterns"} into interactive Dynamic Panels.`
+      : "";
     const newlyUnlockedTools = [...toolsToUnlock].filter(
       (tool) => !unlockedElementTools.includes(tool),
     );
@@ -1435,7 +1494,7 @@ function AppShell() {
       ? "Some imported fonts could not be loaded; system fallbacks are in use."
       : "";
     notify([
-      `Imported ${completedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}`,
+      `Imported ${completedScreens.length} pages. ${linkMessage}${listenerMessage ? ` ${listenerMessage}` : ""}${componentMessage ? ` ${componentMessage}` : ""}`,
       extraction.extractedComponentCount > 0
         ? `Converted ${extraction.extractedComponentCount} repeated HTML ${extraction.extractedComponentCount === 1 ? "component" : "components"} to shared Symbols.`
         : "",
