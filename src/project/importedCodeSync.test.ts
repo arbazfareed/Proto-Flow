@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { importHtmlToWidgets } from "./htmlImport";
+import { importHtmlToWidgets, parseHtmlToAst } from "./htmlImport";
 import {
   getImportedHtmlGeometryUpdates,
   updateImportedHtmlGeometry,
@@ -82,5 +82,32 @@ describe("imported code geometry synchronization", () => {
     expect(updated).toContain("button { color: red; }");
     expect(updated).toContain("window.ready = true;");
     expect(updated).toContain("left: 80px !important");
+  });
+
+  it("keeps geometry updates aligned after a hidden tab panel", () => {
+    const source = `
+      <div role="tablist">
+        <button role="tab" aria-controls="one">One</button>
+        <button role="tab" aria-controls="two">Two</button>
+      </div>
+      <section id="one"><p>Visible panel</p></section>
+      <section id="two" role="tabpanel" hidden><p>Hidden panel</p></section>
+      <button id="after">After the tabs</button>
+    `;
+    const nodes = parseHtmlToAst(source, "").nodes;
+    const hiddenPanel = nodes.find(({ elementName }) => elementName === "two")!;
+    const target = nodes.find(({ elementName }) => elementName === "after")!;
+    const updated = updateImportedHtmlGeometry(source, [
+      { nodeId: hiddenPanel.id, x: 40, y: 80, width: 160, height: 120 },
+      { nodeId: target.id, x: 120, y: 240, width: 180, height: 52 },
+    ]);
+    const updatedDocument = new DOMParser().parseFromString(updated, "text/html");
+
+    expect(updatedDocument.querySelector<HTMLElement>("#two")?.style.getPropertyValue("left"))
+      .toBe("40px");
+    expect(updatedDocument.querySelector<HTMLElement>("#after")?.style.getPropertyValue("left"))
+      .toBe("120px");
+    expect(updatedDocument.querySelector<HTMLElement>("#after")?.style.getPropertyPriority("left"))
+      .toBe("important");
   });
 });
