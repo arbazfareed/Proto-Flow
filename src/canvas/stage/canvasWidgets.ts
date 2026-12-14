@@ -4,6 +4,7 @@ import { collectWidgetsDeep, flattenActivePanelWidgets, flattenRepeaterTemplateW
 import { getWidgetParentIdMap, syncWidgetGroupIdsToContainment } from "../../project/layers";
 import { getScreenBreakpoints, resolveActiveBreakpoint, resolveWidgetsForBreakpoint, updateWidgetOverride } from "../../project/responsive";
 import { type Project, type Screen, type Widget } from "../../project/schema";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../../project/textDefaults";
 import { useStore } from "../../store";
 import { roundGeometry } from "../roundGeometry";
 import { getShapeDefinition, measureTextBounds } from "../shapes";
@@ -262,9 +263,9 @@ export function updateWidgetProps(
                 ? measureTextBounds(
                     text,
                     typeof props.fontFamily === "string" ? props.fontFamily : "Arial",
-                    typeof props.fontSize === "number" ? props.fontSize : 24,
+                    typeof props.fontSize === "number" ? props.fontSize : DEFAULT_TEXT_FONT_SIZE,
                     typeof props.fontWeight === "string" ? props.fontWeight : "normal",
-                    typeof props.lineHeight === "number" ? props.lineHeight : 1.2,
+                    typeof props.lineHeight === "number" ? props.lineHeight : DEFAULT_TEXT_LINE_HEIGHT,
                   )
                 : null;
               const widgetPatch = {

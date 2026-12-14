@@ -1,4 +1,5 @@
 import type { Widget, WidgetStyle } from "../project/schema";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../project/textDefaults";
 
 export const SAFE_BLEND_MODES: NonNullable<WidgetStyle["blendMode"]>[] = [
   "source-over",
@@ -165,13 +166,13 @@ export function getDefaultTextProperties(
   if (widget.type === "text") {
     return {
       fontFamily: "Arial",
-      fontSize: 24,
+      fontSize: DEFAULT_TEXT_FONT_SIZE,
       fontWeight: "normal",
       fontStyle: "normal",
       underline: false,
       align: "left",
       verticalAlign: "top",
-      lineHeight: 1.2,
+      lineHeight: DEFAULT_TEXT_LINE_HEIGHT,
       letterSpacing: 0,
     };
   }
@@ -183,7 +184,7 @@ export function getDefaultTextProperties(
     underline: false,
     align: "left",
     verticalAlign: "middle",
-    lineHeight: 1.2,
+    lineHeight: DEFAULT_TEXT_LINE_HEIGHT,
     letterSpacing: 0,
   };
 }

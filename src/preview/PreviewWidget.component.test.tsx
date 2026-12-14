@@ -1077,6 +1077,38 @@ describe("PreviewWidget colours", () => {
     expect(element?.style.backgroundColor).toBe("transparent");
     cleanup();
   });
+
+  it.each(["text", "heading", "paragraph", "label", "link"] as const)(
+    "uses canvas typography defaults for legacy %s widgets without explicit settings",
+    (type) => {
+      const project = createEmptyProject("Legacy text preview");
+      const runtime = new PreviewRuntime(project);
+      const widget: Widget = {
+        ...makeWidget(),
+        type,
+        props: { text: "First line\nSecond line" },
+      };
+      const { container } = render(
+        <PreviewWidget
+          widget={widget}
+          runtime={runtime}
+          screenId={project.screens[0].id}
+          snapshot={runtime.snapshot()}
+          runEvent={vi.fn()}
+          onError={vi.fn()}
+          controlValues={{}}
+          onControlValueChange={vi.fn()}
+          onGestureFeedback={vi.fn()}
+          liteMode={false}
+        />,
+      );
+      const element = container.querySelector<HTMLElement>(".preview-widget");
+
+      expect(element?.style.fontSize).toBe("24px");
+      expect(element?.style.lineHeight).toBe("1.2");
+      if (type === "heading") expect(element?.style.fontWeight).toBe("normal");
+    },
+  );
 });
 
 

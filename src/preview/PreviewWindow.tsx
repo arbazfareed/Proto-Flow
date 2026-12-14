@@ -49,6 +49,11 @@ import {
 import { styleColorToRgba } from "../canvas/styleInspector";
 import { readableTextOnFill } from "../canvas/readableText";
 import { PLAIN_BOX_TYPES } from "../project/plainBoxes";
+import {
+  DEFAULT_TEXT_FONT_SIZE,
+  DEFAULT_TEXT_LINE_HEIGHT,
+  isCanvasTextWidget,
+} from "../project/textDefaults";
 
 const PREVIEW_CHANNEL = "protoflow-preview";
 
@@ -145,10 +150,14 @@ function widgetStyle(widget: Widget, position?: WidgetPosition): CSSProperties {
       ? `${radius[0]}px ${radius[1]}px ${radius[2]}px ${radius[3]}px`
       : radius,
     fontFamily: stringProp(widget, "fontFamily", "Arial, sans-serif"),
-    fontSize: typeof widget.props.fontSize === "number" ? widget.props.fontSize : 16,
+    fontSize: typeof widget.props.fontSize === "number"
+      ? widget.props.fontSize
+      : isCanvasTextWidget(widget.type) ? DEFAULT_TEXT_FONT_SIZE : 16,
     fontWeight: typeof widget.props.fontWeight === "string" ? widget.props.fontWeight : "normal",
     fontStyle: typeof widget.props.fontStyle === "string" ? widget.props.fontStyle : "normal",
-    lineHeight: typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : undefined,
+    lineHeight: typeof widget.props.lineHeight === "number"
+      ? widget.props.lineHeight
+      : isCanvasTextWidget(widget.type) ? DEFAULT_TEXT_LINE_HEIGHT : undefined,
     letterSpacing: typeof widget.props.letterSpacing === "number" ? widget.props.letterSpacing : undefined,
     textAlign: typeof widget.props.align === "string" ? widget.props.align as CSSProperties["textAlign"] : "left",
     // Widgets are flex boxes, so text-align alone leaves a short line on the left; place the
@@ -1589,7 +1598,7 @@ export function PreviewWidget({
   if (widget.type === "heading") {
     const level = Math.max(1, Math.min(6, Number(widget.props.level) || 2));
     const HeadingTag = level === 1 ? "h1" : level === 2 ? "h2" : level === 3 ? "h3" : level === 4 ? "h4" : level === 5 ? "h5" : "h6";
-    return <HeadingTag className="preview-widget preview-heading" style={{ ...style, margin: 0, fontSize: typeof widget.props.fontSize === "number" ? widget.props.fontSize : style.fontSize, fontWeight: typeof widget.props.fontWeight === "number" || typeof widget.props.fontWeight === "string" ? widget.props.fontWeight : 700 }} {...commonHandlers}>{text}</HeadingTag>;
+    return <HeadingTag className="preview-widget preview-heading" style={{ ...style, margin: 0, fontSize: typeof widget.props.fontSize === "number" ? widget.props.fontSize : style.fontSize, fontWeight: typeof widget.props.fontWeight === "string" ? widget.props.fontWeight : "normal" }} {...commonHandlers}>{text}</HeadingTag>;
   }
 
   if (widget.type === "paragraph") {
@@ -1624,7 +1633,7 @@ export function PreviewWidget({
         </button>
       );
     }
-    return <p className="preview-widget preview-paragraph" style={{ ...style, margin: 0, lineHeight: typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : 1.45 }} {...commonHandlers}>{text}</p>;
+    return <p className="preview-widget preview-paragraph" style={{ ...style, margin: 0 }} {...commonHandlers}>{text}</p>;
   }
 
   if (widget.type === "label") {

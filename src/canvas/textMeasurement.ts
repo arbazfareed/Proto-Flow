@@ -1,11 +1,13 @@
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../project/textDefaults";
+
 export const MAX_WIDGET_TEXT_LENGTH = 10_000;
 
 export function measureTextBounds(
   text: string,
   fontFamily = "Arial",
-  fontSize = 24,
+  fontSize = DEFAULT_TEXT_FONT_SIZE,
   fontWeight = "normal",
-  lineHeight = 1.2,
+  lineHeight = DEFAULT_TEXT_LINE_HEIGHT,
 ): { width: number; height: number } {
   const lines = text.slice(0, MAX_WIDGET_TEXT_LENGTH).split(/\r?\n/);
   let measuredWidth = 0;

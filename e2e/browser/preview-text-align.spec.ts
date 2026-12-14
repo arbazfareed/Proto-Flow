@@ -31,6 +31,9 @@ test("Preview keeps centred and right-aligned text where the canvas puts it", as
   const previewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();
   const preview = await previewPromise;
+  const previewText = preview.locator('.preview-screen [data-widget-type="text"]');
+  await expect(previewText).toHaveCSS("font-size", "24px");
+  await expect(previewText).toHaveCSS("line-height", "28.8px");
   // B88: the text used to stay at the left edge (left gap ≈ 0) even when centred.
   const centred = await textPosition(preview);
   expect(centred.left).toBeGreaterThan(100);
