@@ -5,6 +5,7 @@ import { BREAKPOINT_PRESETS } from "./responsive";
 import { extractImportedCode, parseImportedHtmlDocument } from "./importedCode";
 import type { MeasuredLayout } from "./htmlLayoutMeasure";
 import { getAdvancedWebComponentRenderSourceKeys } from "./advancedWebComponentMapper";
+import { getExplicitAccessibleName } from "./importAccessibility";
 
 const MAX_HTML_LENGTH = 200_000;
 const MAX_CSS_LENGTH = 100_000;
@@ -772,29 +773,8 @@ function mapTagToTool(element: Element): ShapeTool {
 }
 
 function formControlLabel(element: Element): string {
-  const labelledByText = element.getAttribute("aria-labelledby")
-    ?.split(/\s+/)
-    .map((id) => element.ownerDocument.getElementById(id)?.textContent ?? "")
-    .map((text) => text.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join(" ");
-  if (labelledByText) return labelledByText.slice(0, 120);
-
-  const ariaLabel = element.getAttribute("aria-label")?.trim();
-  if (ariaLabel) return ariaLabel;
-
-  const explicitLabel = element.id
-    ? Array.from(element.ownerDocument.querySelectorAll("label[for]"))
-      .find((label) => label.getAttribute("for") === element.id)
-    : undefined;
-  const sourceLabel = element.closest("label") ?? explicitLabel;
-  if (sourceLabel) {
-    const clone = sourceLabel.cloneNode(true) as Element;
-    clone.querySelectorAll("input, textarea, select, button").forEach((control) => control.remove());
-    const labelText = (clone.textContent ?? "").replace(/\s+/g, " ").trim();
-    if (labelText) return labelText.slice(0, 120);
-  }
-
+  const accessibleName = getExplicitAccessibleName(element);
+  if (accessibleName) return accessibleName.slice(0, 120);
   return element.getAttribute("name")?.trim() ?? "";
 }
 

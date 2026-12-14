@@ -16,6 +16,10 @@ import {
   getAdvancedWebComponentCandidates,
   type AdvancedWebComponentCandidate,
 } from "../project/advancedWebComponentMapper";
+import {
+  analyzeImportedAccessibility,
+  type ImportedAccessibilityIssue,
+} from "../project/importAccessibility";
 import { extractImportedCode } from "../project/importedCode";
 import {
   analyzeImportedJsListeners,
@@ -65,6 +69,11 @@ export interface ImportConversionOptions {
 
 interface ImportReviewSummary {
   pageCount: number;
+  accessibilityIssues: Array<ImportedAccessibilityIssue & {
+    pageId: string;
+    pageName: string;
+  }>;
+  accessibilityScanTruncated: boolean;
   dynamicPanels: Array<AdvancedWebComponentCandidate & {
     pageId: string;
     pageName: string;
@@ -375,6 +384,7 @@ export function ImportCodeDialog({
           page,
           code: { html: extracted.html, css: extracted.css },
           candidates: getAdvancedWebComponentCandidates(extracted.html),
+          accessibility: analyzeImportedAccessibility(extracted.html),
         };
       });
       const repeatedComponents = pages.length > 1
@@ -382,6 +392,16 @@ export function ImportCodeDialog({
         : [];
       const summary: ImportReviewSummary = {
         pageCount: pages.length,
+        accessibilityIssues: pageSources.flatMap(({ page, accessibility }) =>
+          accessibility.issues.map((issue) => ({
+            ...issue,
+            pageId: page.id,
+            pageName: page.name || page.path,
+          })),
+        ),
+        accessibilityScanTruncated: pageSources.some(({ accessibility }) =>
+          accessibility.truncated,
+        ),
         dynamicPanels: pageSources.flatMap(({ page, candidates }) =>
           candidates.map((candidate) => ({
             ...candidate,
@@ -1013,6 +1033,26 @@ export function ImportCodeDialog({
                 Choose which supported structures to convert; other content remains separate.
               </p>
             </div>
+            <section className="import-code-review-candidate-group" aria-label="Accessibility checks">
+              <h4>Potential accessibility issues ({reviewSummary.accessibilityIssues.length})</h4>
+              {reviewSummary.accessibilityIssues.length > 0 ? (
+                <ul>
+                  {reviewSummary.accessibilityIssues.map((issue, index) => (
+                    <li key={`${issue.pageId}:${issue.rule}:${issue.target}:${index}`}>
+                      <strong>{issue.pageName}</strong>
+                      <small>{issue.message} <code>{issue.target}</code></small>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No common accessibility issues detected by this quick check.</p>
+              )}
+              <p className="import-code-review-limit">
+                Checks cover common missing names, image alt text, and heading skips; they are not a full accessibility audit.
+                {reviewSummary.accessibilityScanTruncated &&
+                  " At least one page exceeded the 2,000-element scan or 100-finding display limit; some results may be omitted."}
+              </p>
+            </section>
             <section className="import-code-review-candidate-group" aria-label="Dynamic Panel candidates">
               <div className="import-code-review-candidate-heading">
                 <h4>Tabs and accordions ({reviewSummary.dynamicPanels.length})</h4>
