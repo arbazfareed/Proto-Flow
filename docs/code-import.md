@@ -91,6 +91,8 @@ Choose **Review import** to see detected tab/accordion patterns and repeated HTM
 
 Selections are not guarantees: a selected pattern may remain a regular widget if its canvas structure cannot be mapped, and selected repeated blocks may remain separate if their imported widgets do not match. Nested repeated blocks can overlap; when a larger selected block is converted, an overlapping nested candidate may be skipped. The completion notification reports converted, unselected, and selected-but-unconverted candidates. Unrecognized JavaScript-driven controls, backend logic, and unsupported CSS/layout are not converted.
 
+The review also runs quick accessibility checks for images without an `alt` attribute, unnamed interactive elements, and skipped heading levels. These are non-blocking hints, not a complete accessibility audit; decorative images should use `alt=""`, and imported output should still be tested with a keyboard and assistive technology. Checks scan up to 2,000 HTML elements and report up to 100 findings per page.
+
 ## Import support matrix
 
 | Area | Supported | Partial | Not imported |

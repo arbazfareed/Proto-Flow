@@ -65,6 +65,31 @@ describe("ImportCodeDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
+  it("shows non-blocking accessibility checks during import review", () => {
+    renderWithProviders(
+      <ImportCodeDialog
+        screens={[]}
+        sourceScreenId="source"
+        onClose={vi.fn()}
+        onRenderOnCanvas={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "HTML code" }), {
+      target: {
+        value: '<h1>Profile</h1><h3>Security</h3><img src="/profile.png"><input placeholder="Email">',
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Review import" }));
+
+    const checks = screen.getByLabelText("Accessibility checks");
+    expect(checks).toHaveTextContent("Potential accessibility issues (3)");
+    expect(checks).toHaveTextContent("missing alt text");
+    expect(checks).toHaveTextContent("no accessible name");
+    expect(checks).toHaveTextContent("h1 to h3");
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeEnabled();
+  });
+
   it("keeps each page's code separate and submits all pages for multi-page import", async () => {
     const onRenderPages = vi.fn((
       _pages: ImportedCodePageRender[],
