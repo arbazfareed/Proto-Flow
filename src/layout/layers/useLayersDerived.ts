@@ -85,17 +85,20 @@ export function useLayersDerived(ctx: LayersStateContext) {
     layerPreferences.groupNames,
     layerPreferences.groupOrder,
   ]);
+  const allHierarchyRoots = useMemo(
+    () => buildLayerHierarchy(hierarchyWidgets, widgetLabel),
+    [hierarchyWidgets],
+  );
   const hierarchyRoots = useMemo(() => {
-    const roots = buildLayerHierarchy(hierarchyWidgets, widgetLabel);
     const query = categorySearch.trim().toLowerCase();
     return query
-      ? filterLayerHierarchy(roots, (node) =>
+      ? filterLayerHierarchy(allHierarchyRoots, (node) =>
           node.label.toLowerCase().includes(query) ||
           node.widget?.type.toLowerCase().includes(query) === true ||
           LAYER_CATEGORY_DEFINITIONS[node.category].label.toLowerCase().includes(query),
         )
-      : roots;
-  }, [categorySearch, hierarchyWidgets]);
+      : allHierarchyRoots;
+  }, [allHierarchyRoots, categorySearch]);
   const hierarchyParentLabels = useMemo(() => {
     const parents = new Map<string, string>();
     const visit = (nodes: readonly LayerTreeNode[], parentLabel: string) => {
@@ -194,10 +197,7 @@ export function useLayersDerived(ctx: LayersStateContext) {
       }
       return null;
     };
-    const ancestors = findAncestors(
-      buildLayerHierarchy(hierarchyWidgets, widgetLabel),
-      focusWidgetId,
-    );
+    const ancestors = findAncestors(allHierarchyRoots, focusWidgetId);
     const categoryKeys = layerMode === "z-order"
       ? []
       : layerGroups
@@ -239,7 +239,7 @@ export function useLayersDerived(ctx: LayersStateContext) {
   }, [
     activeScreen,
     activeScreenId,
-    hierarchyWidgets,
+    allHierarchyRoots,
     collapsedByScreen,
     collapsedGroups,
     hoveredWidgetId,
