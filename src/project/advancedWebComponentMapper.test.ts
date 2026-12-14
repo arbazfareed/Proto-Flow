@@ -23,7 +23,7 @@ describe("mapAdvancedWebComponents", () => {
 
   it("counts only supported tab and accordion patterns for import review", () => {
     const html = `
-      <div role="tablist">
+      <div role="tablist" aria-label="Settings" aria-orientation="vertical">
         <button role="tab" aria-controls="one">One</button>
         <button role="tab" aria-controls="two">Two</button>
       </div>
@@ -105,7 +105,8 @@ describe("mapAdvancedWebComponents", () => {
   it("imports hidden ARIA tab panels into separate interactive Dynamic Panel states", () => {
     const html = `
       <style>#pricing { display: none; }</style>
-      <div role="tablist">
+      <span id="settings-label">Settings</span>
+      <div role="tablist" aria-labelledby="settings-label" aria-orientation="vertical">
         <button role="tab" aria-controls="overview" aria-selected="true">Overview</button>
         <button role="tab" aria-controls="pricing">Pricing</button>
       </div>
@@ -115,6 +116,7 @@ describe("mapAdvancedWebComponents", () => {
     const imported = importHtmlToWidgets(html, "", 900);
     const mapping = mapAdvancedWebComponents(html, imported);
     const panel = mapping.widgets.find(({ type }) => type === "dynamic-panel");
+    const tabList = mapping.widgets.find(({ props }) => props.importedTabList === true);
     const states = panel ? getPanelStates(panel) : [];
 
     expect(imported.some(({ props }) => props.text === "Pricing content")).toBe(true);
@@ -124,6 +126,8 @@ describe("mapAdvancedWebComponents", () => {
     )))
       .toEqual([["Overview content"], ["Pricing content"]]);
     expect(panel?.props.activeStateId).toBe(states[0].id);
+    expect(tabList?.props.importedTabListLabel).toBe("Settings");
+    expect(tabList?.props.importedTabListOrientation).toBe("vertical");
     expect(mapping.interactions).toHaveLength(2);
     expect(mapping.interactions.every(({ panelId }) => panelId === panel?.id)).toBe(true);
     expect(mapping.interactions.map(({ stateId }) => stateId)).toEqual(states.map(({ id }) => id));
@@ -140,6 +144,7 @@ describe("mapAdvancedWebComponents", () => {
     `;
     const mapping = mapAdvancedWebComponents(html, importHtmlToWidgets(html, "", 900));
     const panel = mapping.widgets.find(({ type }) => type === "dynamic-panel");
+    const tabList = mapping.widgets.find(({ props }) => props.importedTabList === true);
     const states = panel ? getPanelStates(panel) : [];
     const ids = collectWidgetsDeep(mapping.widgets).map(({ id }) => id);
     const featuresTrigger = mapping.widgets.find(({ props }) =>
@@ -150,7 +155,15 @@ describe("mapAdvancedWebComponents", () => {
     expect(panel?.props.importedTabPanel).toBe(true);
     expect(featuresTrigger?.props.importedTabPanelId).toBe(panel?.id);
     expect(featuresTrigger?.props.importedTabStateId).toBe(states[1]?.id);
+    expect(featuresTrigger?.props.importedTabInitialStateId).toBe(states[0]?.id);
+    expect(featuresTrigger?.props.importedTabListWidgetId).toBe(tabList?.id);
     expect(featuresTrigger?.type).toBe("paragraph");
+    expect(tabList?.props.importedTabTriggerWidgetIds).toEqual(
+      expect.arrayContaining(mapping.interactions.map(({ triggerWidgetId }) => triggerWidgetId)),
+    );
+    expect(panel?.props.importedTabTriggerWidgetIdsByState).toEqual(
+      Object.fromEntries(mapping.interactions.map(({ triggerWidgetId, stateId }) => [stateId, triggerWidgetId])),
+    );
     expect(mapping.interactions).toHaveLength(2);
     expect(mapping.interactions.map(({ triggerWidgetId }) => triggerWidgetId))
       .toEqual(expect.arrayContaining(mapping.widgets

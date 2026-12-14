@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "playwright/test";
+import { expectAccessible } from "./accessibility";
 import { reviewAndImportCode, startWorkspace } from "./workspace";
 
 const CHILD_CARE_PAGE = `<!DOCTYPE html>
@@ -319,31 +320,54 @@ test("PF-T816 maps imported tabs and accordions to interactive Dynamic Panels", 
   const previewPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open preview" }).click();
   const preview = await previewPromise;
-  const tabPanel = preview.getByRole("tabpanel", { name: "Tab content" });
+  const tabList = preview.getByRole("tablist", { name: "Tabs" });
+  const overviewTab = preview.getByRole("tab", { name: "Overview" });
+  const featuresTab = preview.getByRole("tab", { name: "Features" });
+  const tabPanel = preview.getByRole("tabpanel");
+  await expect(tabList).toHaveAttribute("aria-orientation", "horizontal");
   await expect(tabPanel).toBeVisible();
+  await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+  await expect(overviewTab).toHaveAttribute("tabindex", "0");
+  await expect(featuresTab).toHaveAttribute("aria-selected", "false");
+  await expect(featuresTab).toHaveAttribute("tabindex", "-1");
+  await expect(tabList).toHaveAttribute(
+    "aria-owns",
+    new RegExp(`${await overviewTab.getAttribute("id")}.*${await featuresTab.getAttribute("id")}`),
+  );
+  await expect(tabPanel).toHaveAttribute("aria-labelledby", await overviewTab.getAttribute("id"));
   await expect(preview.getByText("Overview content", { exact: true })).toBeVisible();
   await expect(preview.getByText("Features content", { exact: true })).not.toBeVisible();
-  const featuresTab = preview.getByRole("button", { name: "Features" });
-  await expect(featuresTab).toHaveAttribute("aria-pressed", "false");
   await expect(featuresTab).toHaveAttribute("aria-controls", /^preview-panel-/);
   await featuresTab.focus();
   await featuresTab.press("Enter");
-  await expect(featuresTab).toHaveAttribute("aria-pressed", "true");
-  await expect(preview.getByRole("button", { name: "Overview" })).toHaveAttribute("aria-pressed", "false");
+  await expect(featuresTab).toHaveAttribute("aria-selected", "true");
+  await expect(tabPanel).toHaveAttribute("aria-labelledby", await featuresTab.getAttribute("id"));
   await expect(preview.getByText("Features content", { exact: true })).toBeVisible();
   await expect(preview.getByText("Overview content", { exact: true })).not.toBeVisible();
+  await featuresTab.press("ArrowRight");
+  await expect(overviewTab).toBeFocused();
+  await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+  await overviewTab.press("End");
+  await expect(featuresTab).toBeFocused();
+  await expect(featuresTab).toHaveAttribute("aria-selected", "true");
+  await featuresTab.press("Home");
+  await expect(overviewTab).toBeFocused();
+  await expect(overviewTab).toHaveAttribute("aria-selected", "true");
 
   const accordionTrigger = preview.getByRole("button", { name: "Show answer" });
   await expect(accordionTrigger).toHaveAttribute("aria-expanded", "false");
   await accordionTrigger.focus();
   await accordionTrigger.press("Space");
   await expect(accordionTrigger).toHaveAttribute("aria-expanded", "true");
-  await expect(preview.getByRole("region", { name: "Show answer" })).toBeVisible();
+  const accordionPanel = preview.getByRole("region", { name: "Show answer" });
+  await expect(accordionTrigger).toHaveAttribute("aria-controls", await accordionPanel.getAttribute("id"));
+  await expect(accordionPanel).toBeVisible();
   await expect(preview.getByText("Accordion answer", { exact: true })).toBeVisible();
   await accordionTrigger.focus();
   await accordionTrigger.press("Space");
   await expect(accordionTrigger).toHaveAttribute("aria-expanded", "false");
   await expect(preview.getByText("Accordion answer", { exact: true })).not.toBeVisible();
+  await expectAccessible(preview, "imported tabs and accordion preview");
   await preview.close();
 });
 

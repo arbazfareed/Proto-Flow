@@ -57,6 +57,17 @@ function stringProp(widget: Widget, key: string, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
+function previewElementId(kind: "panel" | "tab" | "tablist", instanceId: string, widgetId: string): string {
+  return `preview-${kind}-${instanceId}-${widgetId}`;
+}
+
+function stringMapValue(widget: Widget, key: string, mapName: string): string | undefined {
+  const value = widget.props[mapName];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const mapped = (value as Record<string, unknown>)[key];
+  return typeof mapped === "string" ? mapped : undefined;
+}
+
 const NATIVE_KEY_TARGETS = new Set(["BUTTON", "INPUT", "TEXTAREA", "SELECT", "A"]);
 
 function isTouchPointerEvent(event: MouseEvent<HTMLElement>): boolean {
@@ -169,6 +180,7 @@ export function VirtualizedRepeater({
   commonHandlers,
   liteMode,
   symbols,
+  previewInstanceId = screenId,
 }: {
   widget: Widget;
   rows: RepeaterRecord[];
@@ -188,6 +200,7 @@ export function VirtualizedRepeater({
   commonHandlers: HTMLAttributes<HTMLDivElement>;
   liteMode: boolean;
   symbols?: SymbolDefinition[];
+  previewInstanceId?: string;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scrollOffset, setScrollOffset] = useState(0);
@@ -287,6 +300,7 @@ export function VirtualizedRepeater({
                       onGestureFeedback={onGestureFeedback}
                       liteMode={liteMode}
                       symbols={symbols}
+                      previewInstanceId={`${previewInstanceId}-${widget.id}-${index}`}
                     />
                   ))}
               </div>
@@ -314,6 +328,7 @@ export function PreviewWidget({
   onGestureFeedback,
   liteMode,
   symbols,
+  previewInstanceId = screenId,
   symbolDepth = 0,
 }: {
   widget: Widget;
@@ -331,6 +346,7 @@ export function PreviewWidget({
   onGestureFeedback: (event: PreviewEvent, x: number, y: number) => void;
   liteMode: boolean;
   symbols?: SymbolDefinition[];
+  previewInstanceId?: string;
   symbolDepth?: number;
 }) {
   const touchStart = useRef<{ x: number; y: number; distance?: number; centerX?: number; centerY?: number } | null>(null);
@@ -448,10 +464,26 @@ export function PreviewWidget({
     (rule.event === "onClick" || rule.event === "onTap") && rule.widgetId === widget.id);
   const importedTabPanelId = stringProp(widget, "importedTabPanelId");
   const importedTabStateId = stringProp(widget, "importedTabStateId");
+  const importedTabActiveStateId = importedTabPanelId
+    ? snapshot.panelStates[importedTabPanelId] ?? stringProp(widget, "importedTabInitialStateId")
+    : undefined;
   const importedTab = Boolean(importedTabPanelId && importedTabStateId);
   const importedTabSelected = importedTab &&
-    snapshot.panelStates[importedTabPanelId] === importedTabStateId;
-  const importedTabPanelElementId = importedTab ? `preview-panel-${importedTabPanelId}` : undefined;
+    importedTabActiveStateId === importedTabStateId;
+  const importedTabPanelElementId = importedTab
+    ? previewElementId("panel", previewInstanceId, importedTabPanelId)
+    : undefined;
+  const importedTabElementId = importedTab
+    ? previewElementId("tab", previewInstanceId, widget.id)
+    : undefined;
+  const importedTabList = widget.props.importedTabList === true;
+  const importedTabTriggerWidgetIds = Array.isArray(widget.props.importedTabTriggerWidgetIds)
+    ? widget.props.importedTabTriggerWidgetIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const importedAccordionPanelId = stringProp(widget, "importedAccordionPanelId");
+  const importedAccordionPanelElementId = importedAccordionPanelId
+    ? previewElementId("panel", previewInstanceId, importedAccordionPanelId)
+    : undefined;
   const tapEvents: readonly PreviewEvent[] = ["onTap", "onClick"];
   const fireTouch = (event: PreviewEvent, x: number, y: number, origin: Element | null = null) => {
     if (event === "onTap") firePointer(tapEvents, { x, y }, origin);
@@ -461,8 +493,19 @@ export function PreviewWidget({
   };
   const commonHandlers = {
     "data-widget-id": widget.id,
+    ...(importedTabList ? {
+      id: previewElementId("tablist", previewInstanceId, widget.id),
+      role: "tablist" as const,
+      "aria-label": stringProp(widget, "importedTabListLabel", "Tabs"),
+      "aria-orientation": stringProp(widget, "importedTabListOrientation") === "vertical"
+        ? "vertical" as const
+        : "horizontal" as const,
+      "aria-owns": importedTabTriggerWidgetIds
+        .map((id) => previewElementId("tab", previewInstanceId, id))
+        .join(" "),
+    } : {}),
     // Clickable widgets (cards and containers too) can be reached with Tab (B2).
-    ...(clickable ? { tabIndex: 0 } : {}),
+    ...(clickable && !importedTab ? { tabIndex: 0 } : {}),
     onClick: (event: MouseEvent<HTMLElement>) => {
       if (event.detail === 0) {
         suppressCompatibilityClick.current = false;
@@ -517,6 +560,45 @@ export function PreviewWidget({
     onBlur: () => runEvent(widget, "onBlur", item),
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       runEvent(widget, "onKeyDown", item);
+      if (importedTab) {
+        const orientation = stringProp(widget, "importedTabOrientation", "horizontal");
+        const nextKey = orientation === "vertical" ? "ArrowDown" : "ArrowRight";
+        const previousKey = orientation === "vertical" ? "ArrowUp" : "ArrowLeft";
+        if ([nextKey, previousKey, "Home", "End"].includes(event.key)) {
+          const tabListWidgetId = stringProp(widget, "importedTabListWidgetId");
+          const candidates = tabListWidgetId
+            ? collectWidgetsDeep(runtime.currentScreen.widgets).filter((candidate) =>
+                stringProp(candidate, "importedTabListWidgetId") === tabListWidgetId &&
+                stringProp(candidate, "importedTabPanelId") === importedTabPanelId &&
+                candidate.visible && snapshot.visibility[candidate.id] !== false)
+            : [];
+          const frame = event.currentTarget.closest<HTMLElement>("[data-device-id]");
+          const root: ParentNode = frame ?? event.currentTarget.ownerDocument;
+          const renderedTabs = candidates.flatMap((candidate) => {
+            const id = previewElementId("tab", previewInstanceId, candidate.id);
+            const element = Array.from(root.querySelectorAll<HTMLElement>("[data-widget-id]"))
+              .find((entry) => entry.id === id);
+            return element ? [{ candidate, element }] : [];
+          });
+          const currentIndex = renderedTabs.findIndex(({ candidate }) => candidate.id === widget.id);
+          if (currentIndex >= 0 && renderedTabs.length > 0) {
+            const targetIndex = event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? renderedTabs.length - 1
+                : event.key === nextKey
+                  ? (currentIndex + 1) % renderedTabs.length
+                  : (currentIndex - 1 + renderedTabs.length) % renderedTabs.length;
+            const target = renderedTabs[targetIndex]?.element;
+            if (target) {
+              event.preventDefault();
+              target.focus();
+              target.click();
+              return;
+            }
+          }
+        }
+      }
       // On every screen, Enter or Space on a clickable widget acts as a click (B2, WCAG 2.1.1).
       // Real buttons and form fields already do this themselves.
       if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget &&
@@ -1339,12 +1421,24 @@ export function PreviewWidget({
   if (widget.type === "flex-row" || widget.type === "flex-column" || PLAIN_BOX_TYPES.has(widget.type)) {
     const importedTabPanel = widget.type === "dynamic-panel" && widget.props.importedTabPanel === true;
     const importedAccordionPanel = widget.type === "dynamic-panel" && widget.props.importedAccordionPanel === true;
+    const activeTabTriggerWidgetId = importedTabPanel
+      ? stringMapValue(
+          widget,
+          snapshot.panelStates[widget.id] ?? stringProp(widget, "activeStateId"),
+          "importedTabTriggerWidgetIdsByState",
+        )
+      : undefined;
     return (
       <section
         className={`preview-widget preview-layout is-${widget.type}`}
-        id={importedTabPanel || importedAccordionPanel ? `preview-panel-${widget.id}` : undefined}
+        id={importedTabPanel || importedAccordionPanel
+          ? previewElementId("panel", previewInstanceId, widget.id)
+          : undefined}
         role={importedTabPanel ? "tabpanel" : importedAccordionPanel ? "region" : undefined}
         aria-label={stringProp(widget, "label", widget.type.replaceAll("-", " "))}
+        aria-labelledby={activeTabTriggerWidgetId
+          ? previewElementId("tab", previewInstanceId, activeTabTriggerWidgetId)
+          : undefined}
         style={{
           ...style,
           display: PLAIN_BOX_TYPES.has(widget.type) ? "block" : "flex",
@@ -1478,6 +1572,7 @@ export function PreviewWidget({
                 onGestureFeedback={onGestureFeedback}
                 liteMode={liteMode}
                 symbols={symbols}
+                previewInstanceId={`${previewInstanceId}-${widget.id}`}
                 symbolDepth={symbolDepth + 1}
               />
             );
@@ -1488,7 +1583,7 @@ export function PreviewWidget({
   }
 
   if (widget.type === "button" || widget.type === "icon-button") {
-    return <button type="button" className={`preview-widget is-button is-${stringProp(widget, "variant", "primary")}`} aria-pressed={importedTab ? importedTabSelected : undefined} aria-controls={importedTabPanelElementId} style={style} {...commonHandlers}>{text || "Button"}</button>;
+    return <button type="button" className={`preview-widget is-button is-${stringProp(widget, "variant", "primary")}`} id={importedTabElementId} role={importedTab ? "tab" : undefined} aria-selected={importedTab ? importedTabSelected : undefined} aria-controls={importedTabPanelElementId} tabIndex={importedTab ? importedTabSelected ? 0 : -1 : undefined} style={style} {...commonHandlers}>{text || "Button"}</button>;
   }
 
   if (widget.type === "heading") {
@@ -1503,8 +1598,11 @@ export function PreviewWidget({
         <button
           type="button"
           className="preview-widget preview-imported-tab-trigger"
-          aria-pressed={importedTabSelected}
+          id={importedTabElementId}
+          role="tab"
+          aria-selected={importedTabSelected}
           aria-controls={importedTabPanelElementId}
+          tabIndex={importedTabSelected ? 0 : -1}
           style={{ ...style, display: "inline-flex" }}
           {...commonHandlers}
         >
@@ -1518,7 +1616,7 @@ export function PreviewWidget({
           type="button"
           className="preview-widget preview-imported-accordion-trigger"
           aria-expanded={widget.props.importedAccordionExpanded === true}
-          aria-controls={`preview-panel-${stringProp(widget, "importedAccordionPanelId")}`}
+          aria-controls={importedAccordionPanelElementId}
           style={style}
           {...commonHandlers}
         >
@@ -1539,8 +1637,11 @@ export function PreviewWidget({
         <button
           type="button"
           className="preview-widget preview-link preview-imported-tab-trigger"
-          aria-pressed={importedTabSelected}
+          id={importedTabElementId}
+          role="tab"
+          aria-selected={importedTabSelected}
           aria-controls={importedTabPanelElementId}
+          tabIndex={importedTabSelected ? 0 : -1}
           style={{ ...style, display: "inline-flex" }}
           {...commonHandlers}
         >
@@ -1601,7 +1702,9 @@ export function PreviewWidget({
     return (
       <Tag
         className={`preview-widget preview-structural preview-${widget.type}`}
-        id={importedAccordionPanel ? `preview-panel-${widget.id}` : undefined}
+        id={importedAccordionPanel
+          ? previewElementId("panel", previewInstanceId, widget.id)
+          : undefined}
         role={importedAccordionPanel ? "region" : widget.type === "group" || widget.type === "panel" || widget.type === "dynamic-panel" ? "group" : undefined}
         aria-label={importedAccordionPanel ? label : undefined}
         data-widget-type={widget.type}
@@ -1742,6 +1845,7 @@ export function PreviewWidget({
         commonHandlers={commonHandlers}
         liteMode={liteMode}
         symbols={symbols}
+        previewInstanceId={previewInstanceId}
       />
     );
   }
@@ -2190,6 +2294,7 @@ export function PreviewWindow() {
                 }}
                 liteMode={liteMode}
                 symbols={project.symbols}
+                previewInstanceId={preset.id}
               />
             );
           })}
