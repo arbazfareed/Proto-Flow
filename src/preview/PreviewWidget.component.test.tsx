@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createEmptyProject, type Project, type Widget } from "../project/schema";
+import { mapAdvancedWebComponents } from "../project/advancedWebComponentMapper";
+import { importHtmlToWidgets } from "../project/htmlImport";
 import { PreviewWidget } from "./PreviewWindow";
 import { PreviewRuntime } from "./runtime";
 
@@ -62,6 +64,64 @@ function touchEvent(
 }
 
 describe("PreviewWidget semantic and structural elements", () => {
+  it("renders imported tabs with vertical roving focus and panel relationships", () => {
+    const html = `
+      <div role="tablist" aria-label="Settings" aria-orientation="vertical">
+        <button role="tab" aria-controls="profile" aria-selected="true">Profile</button>
+        <button role="tab" aria-controls="security">Security</button>
+      </div>
+      <section id="profile" role="tabpanel">Profile content</section>
+      <section id="security" role="tabpanel" hidden>Security content</section>
+    `;
+    const project = createEmptyProject("Imported tab preview");
+    const mapping = mapAdvancedWebComponents(html, importHtmlToWidgets(html, "", 900));
+    project.screens[0].widgets = mapping.widgets;
+    const runtime = new PreviewRuntime(project);
+    const runEvent = vi.fn(() => 0);
+    const rendered = render(
+      <>
+        {mapping.widgets.map((widget) => (
+          <PreviewWidget
+            key={widget.id}
+            widget={widget}
+            runtime={runtime}
+            screenId={project.screens[0].id}
+            snapshot={runtime.snapshot()}
+            runEvent={runEvent}
+            onError={vi.fn()}
+            controlValues={{}}
+            onControlValueChange={vi.fn()}
+            onGestureFeedback={vi.fn()}
+            liteMode={false}
+          />
+        ))}
+      </>,
+    );
+    const tabList = rendered.getByRole("tablist", { name: "Settings" });
+    const profileTab = rendered.getByRole("tab", { name: "Profile" });
+    const securityTab = rendered.getByRole("tab", { name: "Security" });
+    const tabPanel = rendered.getByRole("tabpanel");
+
+    expect(tabList).toHaveAttribute("aria-orientation", "vertical");
+    expect(tabList.getAttribute("aria-owns")).toContain(profileTab.id);
+    expect(tabList.getAttribute("aria-owns")).toContain(securityTab.id);
+    expect(profileTab).toHaveAttribute("aria-selected", "true");
+    expect(profileTab).toHaveAttribute("tabindex", "0");
+    expect(securityTab).toHaveAttribute("tabindex", "-1");
+    expect(tabPanel).toHaveAttribute("aria-labelledby", profileTab.id);
+
+    profileTab.focus();
+    fireEvent.keyDown(profileTab, { key: "ArrowRight" });
+    expect(profileTab).toHaveFocus();
+    fireEvent.keyDown(profileTab, { key: "ArrowDown" });
+    expect(securityTab).toHaveFocus();
+    expect(runEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: mapping.interactions[1]?.triggerWidgetId }),
+      "onClick",
+      undefined,
+    );
+  });
+
   it("renders heading, paragraph, label, and link as semantic elements", () => {
     const project = createEmptyProject("Semantic preview");
     const runtime = new PreviewRuntime(project);

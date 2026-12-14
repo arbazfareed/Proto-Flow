@@ -53,12 +53,38 @@ describe("PF-T816 Windows desktop imported components", () => {
       await $('[aria-label="Preview screen"]').waitForDisplayed({ timeout: 20_000 });
       await expect($('//*[normalize-space(text())="Overview content"]')).toBeDisplayed();
       await expect($('//*[normalize-space(text())="Features content"]')).not.toBeDisplayed();
-      await $('//*[normalize-space(text())="Features"]').click();
+      const tabList = await $('[role="tablist"]');
+      const overviewTab = await $('//*[@role="tab" and normalize-space(.)="Overview"]');
+      const featuresTab = await $('//*[@role="tab" and normalize-space(.)="Features"]');
+      const tabPanel = await $('[role="tabpanel"]');
+      await expect(tabList).toHaveAttribute("aria-orientation", "horizontal");
+      await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+      await expect(featuresTab).toHaveAttribute("tabindex", "-1");
+      const ownedTabIds = await tabList.getAttribute("aria-owns");
+      expect(ownedTabIds).toContain(await overviewTab.getAttribute("id"));
+      expect(ownedTabIds).toContain(await featuresTab.getAttribute("id"));
+      await expect(tabPanel).toHaveAttribute("aria-labelledby", await overviewTab.getAttribute("id"));
+      await featuresTab.click();
+      await expect(featuresTab).toHaveAttribute("aria-selected", "true");
+      await browser.execute(
+        (id) => document.getElementById(id)?.focus(),
+        await featuresTab.getAttribute("id"),
+      );
+      await expect(featuresTab).toBeFocused();
+      await browser.keys(["ArrowRight"]);
+      await expect(overviewTab).toBeFocused();
+      await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+      await browser.keys(["End"]);
+      await expect(featuresTab).toBeFocused();
+      await expect(featuresTab).toHaveAttribute("aria-selected", "true");
       await expect($('//*[normalize-space(text())="Features content"]')).toBeDisplayed();
       await expect($('//*[normalize-space(text())="Overview content"]')).not.toBeDisplayed();
-      await $('//*[normalize-space(text())="Show answer"]').click();
+      const accordionTrigger = await $('//*[normalize-space(text())="Show answer"]');
+      await accordionTrigger.click();
       await expect($('//*[normalize-space(text())="Accordion answer"]')).toBeDisplayed();
-      await $('//*[normalize-space(text())="Show answer"]').click();
+      const accordionRegion = await $('[role="region"][aria-label="Show answer"]');
+      await expect(accordionTrigger).toHaveAttribute("aria-controls", await accordionRegion.getAttribute("id"));
+      await accordionTrigger.click();
       await expect($('//*[normalize-space(text())="Accordion answer"]')).not.toBeDisplayed();
     } finally {
       await browser.closeWindow();

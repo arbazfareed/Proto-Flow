@@ -13,6 +13,8 @@ type AccordionPattern = {
 type TabsPattern = {
   type: "tabs";
   sourceKey: string;
+  label: string;
+  orientation: "horizontal" | "vertical";
   tabs: Array<{
     triggerSourceKeys: string[];
     panelSourceKey: string;
@@ -88,6 +90,16 @@ function tabName(control: Element, index: number): string {
     `Tab ${index + 1}`;
 }
 
+function tabListName(list: Element, elementsById: ReadonlyMap<string, Element>): string {
+  const ariaLabel = list.getAttribute("aria-label")?.trim();
+  if (ariaLabel) return ariaLabel;
+  const labelledBy = list.getAttribute("aria-labelledby")?.trim().split(/\s+/) ?? [];
+  const referencedText = labelledBy
+    .map((id) => elementsById.get(id)?.textContent?.replace(/\s+/g, " ").trim())
+    .filter((name): name is string => Boolean(name));
+  return referencedText.join(" ") || "Tabs";
+}
+
 function tabSelected(control: Element, tabList: Element): boolean {
   let current: Element | null = control;
   while (current && current !== tabList) {
@@ -151,7 +163,15 @@ function detectTabPatterns(
     ))) continue;
     const sourceKey = keys.get(list);
     if (!sourceKey) continue;
-    patterns.push({ type: "tabs", sourceKey, tabs });
+    patterns.push({
+      type: "tabs",
+      sourceKey,
+      label: tabListName(list, elementsById),
+      orientation: list.getAttribute("aria-orientation")?.toLowerCase() === "vertical"
+        ? "vertical"
+        : "horizontal",
+      tabs,
+    });
   }
 
   return patterns;
@@ -362,10 +382,11 @@ function applyTabs(
   widgets: Widget[],
   pattern: TabsPattern,
 ): { widgets: Widget[]; interactions: PanelStateInteraction[] } | undefined {
+  const tabList = widgets.find((widget) => importedSourceKey(widget) === pattern.sourceKey);
   const roots = pattern.tabs.map(({ panelSourceKey }) =>
     widgets.find((widget) => importedSourceKey(widget) === panelSourceKey),
   );
-  if (roots.some((root) => !root || root.type === "dynamic-panel")) return undefined;
+  if (!tabList || roots.some((root) => !root || root.type === "dynamic-panel")) return undefined;
   const panelRoots = roots as Widget[];
   const stateNames = namesForTabs(pattern.tabs);
   const stateIds = pattern.tabs.map(() => crypto.randomUUID());
@@ -413,6 +434,9 @@ function applyTabs(
         ...removeImportedNodeId({ ...panelRoot, id: panelId }),
         label: "Tab content",
         importedTabPanel: true,
+        importedTabTriggerWidgetIdsByState: Object.fromEntries(interactions.map(
+          ({ triggerWidgetId, stateId }) => [stateId, triggerWidgetId],
+        )),
       },
     },
     states,
@@ -432,10 +456,23 @@ function applyTabs(
     triggerWidgetId,
     stateId,
   ]));
+  const tabTriggerWidgetIds = tabTriggers.map(({ id }) => id);
   const nextWidgets = widgets
     .filter((widget) => !removedIds.has(widget.id))
     .map((widget) => {
       const stateId = triggerStates.get(widget.id);
+      if (widget.id === tabList.id) {
+        return {
+          ...widget,
+          props: {
+            ...widget.props,
+            importedTabList: true,
+            importedTabListLabel: pattern.label,
+            importedTabListOrientation: pattern.orientation,
+            importedTabTriggerWidgetIds: tabTriggerWidgetIds,
+          },
+        };
+      }
       return stateId
         ? {
             ...widget,
@@ -443,6 +480,9 @@ function applyTabs(
               ...widget.props,
               importedTabPanelId: panel.id,
               importedTabStateId: stateId,
+              importedTabInitialStateId: stateIds[activeIndex],
+              importedTabListWidgetId: tabList.id,
+              importedTabOrientation: pattern.orientation,
             },
           }
         : widget;
