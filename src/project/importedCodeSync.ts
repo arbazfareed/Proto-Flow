@@ -1,4 +1,5 @@
 import { parseImportedHtmlDocument } from "./importedCode";
+import { parseHtmlToAst } from "./htmlImport";
 import { resolveActiveBreakpoint, resolveWidgetsForBreakpoint } from "./responsive";
 import type { Screen } from "./schema";
 
@@ -9,9 +10,6 @@ export interface ImportedNodeGeometry {
   width: number;
   height: number;
 }
-
-const SKIPPED_TAGS = new Set(["HEAD", "SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "SVG"]);
-const MAX_NODES = 2_000;
 
 export function getImportedHtmlGeometryUpdates(
   previousScreen: Screen,
@@ -67,15 +65,13 @@ export function updateImportedHtmlGeometry(
 ): string {
   if (updates.length === 0) return html;
   const { document, body } = parseImportedHtmlDocument(html);
+  const nodeIdsBySourceKey = new Map(
+    parseHtmlToAst(html, "").nodes.map(({ sourceKey, id }) => [sourceKey, id]),
+  );
   const geometryByNodeId = new Map(updates.map((item) => [item.nodeId, item]));
-  let nodeIndex = 0;
-  const apply = (element: Element) => {
-    if (
-      nodeIndex >= MAX_NODES ||
-      SKIPPED_TAGS.has(element.tagName) ||
-      element.hasAttribute("hidden")
-    ) return;
-    const nodeId = `node-${++nodeIndex}`;
+  const apply = (element: Element, sourceKey: string) => {
+    const nodeId = nodeIdsBySourceKey.get(sourceKey);
+    if (!nodeId) return;
     const geometry = geometryByNodeId.get(nodeId);
     if (geometry && element instanceof HTMLElement) {
       element.style.setProperty("position", "absolute", "important");
@@ -84,9 +80,11 @@ export function updateImportedHtmlGeometry(
       element.style.setProperty("width", `${Math.round(geometry.width)}px`, "important");
       element.style.setProperty("height", `${Math.round(geometry.height)}px`, "important");
     }
-    for (const child of Array.from(element.children)) apply(child);
+    Array.from(element.children).forEach((child, index) =>
+      apply(child, `${sourceKey}.${index}`),
+    );
   };
-  for (const child of Array.from(body.children)) apply(child);
+  Array.from(body.children).forEach((child, index) => apply(child, `body.${index}`));
 
   if (/<html(?:\s|>)/i.test(html) || /<!doctype\b/i.test(html)) {
     const doctype = document.doctype ? `<!doctype ${document.doctype.name}>` : "";
