@@ -21,7 +21,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - name: Run parser, icon matcher, and sandbox unit tests
         run: npx vitest run src/project/htmlImport.test.ts src/layout/ImportCodeDialog.component.test.tsx
       - name: Run PF-T801 browser workflow

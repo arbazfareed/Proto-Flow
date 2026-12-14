@@ -91,6 +91,20 @@ Choose **Review import** to see detected tab/accordion patterns and repeated HTM
 
 Selections are not guarantees: a selected pattern may remain a regular widget if its canvas structure cannot be mapped, and selected repeated blocks may remain separate if their imported widgets do not match. Nested repeated blocks can overlap; when a larger selected block is converted, an overlapping nested candidate may be skipped. The completion notification reports converted, unselected, and selected-but-unconverted candidates. Unrecognized JavaScript-driven controls, backend logic, and unsupported CSS/layout are not converted.
 
+## Import support matrix
+
+| Area | Supported | Partial | Not imported |
+| --- | --- | --- | --- |
+| Canvas content | Common text, controls, containers, and semantic shortcuts | Flex/grid layout and CSS are approximated; unsupported rules may need manual refinement | Arbitrary browser layout, pseudo-states, and custom JavaScript behavior |
+| Responsive CSS | Width-based media queries map to the target screen's breakpoint IDs and widths | Complex queries are reported; the isolated preview still uses browser CSS | Orientation, hover, and other unsupported media conditions on the canvas |
+| Forms | Labeled `input`, `select`, and `textarea` controls; `aria-label`, `aria-labelledby`, and associated labels | Preview-only submission can trigger explicitly converted supported interactions | HTTP submission, server code, PHP/Node.js logic, and database behavior |
+| Internal navigation | Relative links to another imported page, including `.html`/`.htm`, extensionless, and `index` paths | Ambiguous or unmatched paths remain ordinary links | External URLs are not converted to project-screen navigation |
+| Tabs and accordions | Recognized tab sets and `<details>` patterns become interactive Dynamic Panels | Triggers are keyboard-focusable toggle buttons with active/expanded state; full source ARIA tab semantics and arrow-key roving are not retained | Arbitrary JavaScript-driven controls and patterns without clear targets |
+| Shared Symbols | Matching repeated HTML blocks across imported pages | Differing markup/styles, overlapping candidates, or unmappable canvas trees may remain separate | Automatic merging of merely similar, non-identical blocks |
+| Library shortcuts | Detected semantic elements surface matching tools in the sidebar | Unlocks last only for the current app session | Unlock preferences are not persisted across sessions |
+
+Imported tab and accordion triggers respond to Enter and Space. Preview-only form controls retain accessible names from associated labels or ARIA naming attributes, and their buttons remain keyboard-operable. Always review the preview with the keyboard and assistive technology before relying on an import.
+
 ## Interactions and JavaScript events
 
 Use **Inspect elements** in the live preview to select an HTML node and bind its click to navigation to another project screen. The saved rule references the canvas widget and imported DOM node; edit it in the Interactions inspector and run it in ProtoFlow Preview.

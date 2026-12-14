@@ -446,6 +446,12 @@ export function PreviewWidget({
   const clickEvents: readonly PreviewEvent[] = inputMode === "touch" ? ["onTap", "onClick"] : ["onClick"];
   const clickable = runtime.currentScreen.interactionRules.some((rule) =>
     (rule.event === "onClick" || rule.event === "onTap") && rule.widgetId === widget.id);
+  const importedTabPanelId = stringProp(widget, "importedTabPanelId");
+  const importedTabStateId = stringProp(widget, "importedTabStateId");
+  const importedTab = Boolean(importedTabPanelId && importedTabStateId);
+  const importedTabSelected = importedTab &&
+    snapshot.panelStates[importedTabPanelId] === importedTabStateId;
+  const importedTabPanelElementId = importedTab ? `preview-panel-${importedTabPanelId}` : undefined;
   const tapEvents: readonly PreviewEvent[] = ["onTap", "onClick"];
   const fireTouch = (event: PreviewEvent, x: number, y: number, origin: Element | null = null) => {
     if (event === "onTap") firePointer(tapEvents, { x, y }, origin);
@@ -1331,9 +1337,13 @@ export function PreviewWidget({
   }
 
   if (widget.type === "flex-row" || widget.type === "flex-column" || PLAIN_BOX_TYPES.has(widget.type)) {
+    const importedTabPanel = widget.type === "dynamic-panel" && widget.props.importedTabPanel === true;
+    const importedAccordionPanel = widget.type === "dynamic-panel" && widget.props.importedAccordionPanel === true;
     return (
       <section
         className={`preview-widget preview-layout is-${widget.type}`}
+        id={importedTabPanel || importedAccordionPanel ? `preview-panel-${widget.id}` : undefined}
+        role={importedTabPanel ? "tabpanel" : importedAccordionPanel ? "region" : undefined}
         aria-label={stringProp(widget, "label", widget.type.replaceAll("-", " "))}
         style={{
           ...style,
@@ -1478,7 +1488,7 @@ export function PreviewWidget({
   }
 
   if (widget.type === "button" || widget.type === "icon-button") {
-    return <button type="button" className={`preview-widget is-button is-${stringProp(widget, "variant", "primary")}`} style={style} {...commonHandlers}>{text || "Button"}</button>;
+    return <button type="button" className={`preview-widget is-button is-${stringProp(widget, "variant", "primary")}`} aria-pressed={importedTab ? importedTabSelected : undefined} aria-controls={importedTabPanelElementId} style={style} {...commonHandlers}>{text || "Button"}</button>;
   }
 
   if (widget.type === "heading") {
@@ -1488,6 +1498,34 @@ export function PreviewWidget({
   }
 
   if (widget.type === "paragraph") {
+    if (importedTab) {
+      return (
+        <button
+          type="button"
+          className="preview-widget preview-imported-tab-trigger"
+          aria-pressed={importedTabSelected}
+          aria-controls={importedTabPanelElementId}
+          style={{ ...style, display: "inline-flex" }}
+          {...commonHandlers}
+        >
+          {text}
+        </button>
+      );
+    }
+    if (widget.props.importedAccordionTrigger === true) {
+      return (
+        <button
+          type="button"
+          className="preview-widget preview-imported-accordion-trigger"
+          aria-expanded={widget.props.importedAccordionExpanded === true}
+          aria-controls={`preview-panel-${stringProp(widget, "importedAccordionPanelId")}`}
+          style={style}
+          {...commonHandlers}
+        >
+          {text}
+        </button>
+      );
+    }
     return <p className="preview-widget preview-paragraph" style={{ ...style, margin: 0, lineHeight: typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : 1.45 }} {...commonHandlers}>{text}</p>;
   }
 
@@ -1496,6 +1534,20 @@ export function PreviewWidget({
   }
 
   if (widget.type === "link") {
+    if (importedTab) {
+      return (
+        <button
+          type="button"
+          className="preview-widget preview-link preview-imported-tab-trigger"
+          aria-pressed={importedTabSelected}
+          aria-controls={importedTabPanelElementId}
+          style={{ ...style, display: "inline-flex" }}
+          {...commonHandlers}
+        >
+          {text}
+        </button>
+      );
+    }
     const href = sanitizeRichTextHref(stringProp(widget, "href", stringProp(widget, "url", "")));
     return href
       ? <a className="preview-widget preview-link" href={href} style={{ ...style, display: "inline-flex" }} {...commonHandlers}>{text}</a>
@@ -1532,6 +1584,7 @@ export function PreviewWidget({
 
   if (["container", "frame", "group", "section", "panel", "dynamic-panel"].includes(widget.type)) {
     const label = stringProp(widget, "label", "");
+    const importedAccordionPanel = widget.type === "dynamic-panel" && widget.props.importedAccordionPanel === true;
     const activePanelState = widget.type === "dynamic-panel"
       ? getPanelStates(widget).find((state) => state.id === snapshot.panelStates[widget.id])?.name
       : undefined;
@@ -1548,8 +1601,9 @@ export function PreviewWidget({
     return (
       <Tag
         className={`preview-widget preview-structural preview-${widget.type}`}
-        role={widget.type === "group" || widget.type === "panel" || widget.type === "dynamic-panel" ? "group" : undefined}
-        aria-label={label || undefined}
+        id={importedAccordionPanel ? `preview-panel-${widget.id}` : undefined}
+        role={importedAccordionPanel ? "region" : widget.type === "group" || widget.type === "panel" || widget.type === "dynamic-panel" ? "group" : undefined}
+        aria-label={importedAccordionPanel ? label : undefined}
         data-widget-type={widget.type}
         data-panel-state={snapshot.panelStates[widget.id]}
         style={structuralStyle}

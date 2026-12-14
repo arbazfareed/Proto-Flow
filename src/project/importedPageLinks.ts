@@ -29,16 +29,25 @@ function localPath(value: string): string | null {
 function pathAliases(path: string): string[] {
   const normalized = path.toLowerCase();
   const aliases = new Set([normalized]);
-  if (normalized.endsWith("/index.html")) {
-    aliases.add(normalized.slice(0, -"index.html".length));
-    aliases.add(normalized.slice(0, -"/index.html".length) || "/");
-  } else if (normalized.endsWith(".html")) {
-    aliases.add(normalized.slice(0, -".html".length));
+  if (/\/index\.html?$/.test(normalized)) {
+    const directory = normalized.slice(0, normalized.lastIndexOf("/") + 1) || "/";
+    aliases.add(directory);
+    aliases.add(directory.slice(0, -1) || "/");
+    aliases.add(`${directory}index.html`);
+    aliases.add(`${directory}index.htm`);
+  } else if (normalized.endsWith(".html") || normalized.endsWith(".htm")) {
+    const extension = normalized.endsWith(".html") ? ".html" : ".htm";
+    const stem = normalized.slice(0, -extension.length);
+    aliases.add(stem);
+    aliases.add(`${stem}${extension === ".html" ? ".htm" : ".html"}`);
   } else if (normalized.endsWith("/")) {
-    aliases.add(`${normalized}index.html`);
-    aliases.add(normalized.slice(0, -1) || "/");
+    const directory = normalized || "/";
+    aliases.add(`${directory}index.html`);
+    aliases.add(`${directory}index.htm`);
+    aliases.add(directory.slice(0, -1) || "/");
   } else {
     aliases.add(`${normalized}.html`);
+    aliases.add(`${normalized}.htm`);
     aliases.add(`${normalized}/`);
   }
   return [...aliases];
