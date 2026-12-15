@@ -25,8 +25,8 @@ export function createDataTableProject(project: Project): Project {
   const device = presetById("desktop-1440-900");
 
   // The row every team member is drawn with. Its text comes from the dataset ({{item.name}} and so on).
-  const memberName = make("text", "Member name", 22, 16, 380, 28, { text: "{{item.name}}", fontFamily: "Arial", fontSize: 16, fontWeight: "bold", align: "left", lineHeight: 1.2 }, { fill: C.ink, fillOpacity: 1, stroke: null, strokeWidth: 0 });
-  const memberRole = make("text", "Member role", 420, 16, 380, 28, { text: "{{item.role}}", fontFamily: "Arial", fontSize: 15, fontWeight: "normal", align: "left", lineHeight: 1.2 }, { fill: C.muted, fillOpacity: 1, stroke: null, strokeWidth: 0 });
+  const memberName = make("text", "Member name", 22, 16, 380, 28, { text: "{{item.name}}", fontFamily: "Inter Variable", fontSize: 16, fontWeight: "bold", align: "left", lineHeight: 1.2 }, { fill: C.ink, fillOpacity: 1, stroke: null, strokeWidth: 0 });
+  const memberRole = make("text", "Member role", 420, 16, 380, 28, { text: "{{item.role}}", fontFamily: "Inter Variable", fontSize: 15, fontWeight: "normal", align: "left", lineHeight: 1.2 }, { fill: C.muted, fillOpacity: 1, stroke: null, strokeWidth: 0 });
   const memberStatus = make("badge", "Member status", 1082, 15, 150, 30, { label: "{{item.status}}", color: C.brandDark }, { fill: C.brandSoft, stroke: null, strokeWidth: 0, cornerRadius: 10 });
   const memberDivider = make("rectangle", "Member row divider", 0, 71, 1280, 1, {}, { fill: C.line, fillOpacity: 1, stroke: null, strokeWidth: 0 });
   const repeater = make(

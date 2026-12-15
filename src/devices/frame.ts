@@ -53,7 +53,7 @@ export function getWidgetsOutsideSafeArea(
 ): Widget[] {
   const safeArea = getSafeAreaBounds(device);
   return widgets.filter((widget) => {
-    if (!widget.visible) return false;
+    if (!widget.visible || widget.props.safeAreaExempt === true) return false;
     const bounds = getRotatedWidgetBounds(widget);
     return (
       bounds.x < safeArea.x ||

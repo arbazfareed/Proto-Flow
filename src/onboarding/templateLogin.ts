@@ -39,7 +39,7 @@ function brandPanel(headline: string, quote: string, author: string, role: strin
 
 /** A text link (the `link` element), so it reads as clickable. */
 function textLink(text: string, x: number, y: number, width: number, align = "left", size = 14) {
-  return make("link", text, x, y, width, Math.ceil(size * 1.4), { text, fontFamily: "Arial", fontSize: size, fontWeight: "bold", align }, { fill: C.brand, fillOpacity: 1, stroke: null, strokeWidth: 0 });
+  return make("link", text, x, y, width, Math.ceil(size * 1.4), { text, fontFamily: "Inter Variable", fontSize: size, fontWeight: "bold", align }, { fill: C.brand, fillOpacity: 1, stroke: null, strokeWidth: 0 });
 }
 
 export function createLoginProject(project: Project): Project {

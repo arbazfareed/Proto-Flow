@@ -76,6 +76,7 @@ export function createStorefrontProject(project: Project): Project {
     key: "storefront",
     name: "Storefront",
     device,
+    canvasFill: W.cream,
     widgets: [
       ...a.widgets,
       panel("Product illustration", 64, 124, 640, 700, { fill: W.cream, stroke: null, radius: 24 }),
@@ -120,6 +121,7 @@ export function createStorefrontProject(project: Project): Project {
     key: "bag",
     name: "Bag",
     device,
+    canvasFill: W.cream,
     widgets: [
       ...b.widgets,
       title("Your bag", 64, 124, 500, 48, 34, W.ink),
@@ -154,6 +156,7 @@ export function createStorefrontProject(project: Project): Project {
     key: "checkout",
     name: "Checkout",
     device,
+    canvasFill: W.cream,
     widgets: [
       ...c.widgets,
       title("Checkout", 64, 124, 500, 48, 34, W.ink),
@@ -185,6 +188,7 @@ export function createStorefrontProject(project: Project): Project {
     key: "confirmed",
     name: "Order confirmed",
     device,
+    canvasFill: W.cream,
     widgets: [
       ...c4.widgets,
       ...iconTile("Check", 656, 140, 128, W.goodSoft, W.good),

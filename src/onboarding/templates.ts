@@ -71,7 +71,7 @@ function text(
     y,
     width,
     height,
-    { text: label, fontFamily: "Arial", fontSize, fontWeight: "bold", align: "left", lineHeight: 1.2 },
+    { text: label, fontFamily: "Inter Variable", fontSize, fontWeight: "bold", align: "left", lineHeight: 1.2 },
     { fill: color, fillOpacity: 1, stroke: null, strokeWidth: 0 },
   );
 }
@@ -92,12 +92,20 @@ function bodyText(
     y,
     width,
     height,
-    { text: label, fontFamily: "Arial", fontSize, fontWeight: "normal", align: "left", lineHeight: 1.4 },
+    { text: label, fontFamily: "Inter Variable", fontSize, fontWeight: "normal", align: "left", lineHeight: 1.4 },
     { fill: color, fillOpacity: 1, stroke: null, strokeWidth: 0 },
   );
 }
 
-function surface(label: string, x: number, y: number, width: number, height: number, fill = "#20222b") {
+function surface(
+  label: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  fill = "#20222b",
+  stroke: string | null = "#343743",
+) {
   return widget(
     "rectangle",
     label,
@@ -106,7 +114,7 @@ function surface(label: string, x: number, y: number, width: number, height: num
     width,
     height,
     { label },
-    { fill, fillOpacity: 1, stroke: "#343743", strokeWidth: 1, cornerRadius: 12 },
+    { fill, fillOpacity: 1, stroke, strokeWidth: stroke ? 1 : 0, cornerRadius: 16 },
   );
 }
 
@@ -163,6 +171,29 @@ function createStarterFlow(
   };
   const screens: Screen[] = specs.map((spec) => {
     const touch = spec.device.category === "phone" || spec.device.category === "tablet";
+    const widgets = spec.responsive
+      ? spec.widgets.map((item, index) => index === 0
+        ? {
+            ...item,
+            overrides: {
+              mobile: { width: Math.min(item.width, 340), x: 24 },
+              tablet: { width: Math.min(item.width, 640), x: 48 },
+            },
+          }
+        : item)
+      : spec.widgets;
+    const canvas = widget(
+      "rectangle",
+      "Canvas background",
+      0,
+      0,
+      spec.device.viewport.width,
+      spec.device.viewport.height,
+      { safeAreaExempt: true },
+      { fill: "#f6f4fc", fillOpacity: 1, stroke: null, strokeWidth: 0 },
+    );
+    canvas.zIndex = -1;
+    canvas.locked = true;
     return {
       ...project.screens[0],
       id: idOf(spec.key),
@@ -170,17 +201,7 @@ function createStarterFlow(
       device: toScreenDevice(spec.device),
       inputMode: touch ? "both" : "mouse",
       breakpoints: createDefaultBreakpoints(spec.device.viewport.width, spec.device.viewport.height),
-      widgets: spec.responsive
-        ? spec.widgets.map((item, index) => index === 0
-          ? {
-              ...item,
-              overrides: {
-                mobile: { width: Math.min(item.width, 340), x: 24 },
-                tablet: { width: Math.min(item.width, 640), x: 48 },
-              },
-            }
-          : item)
-        : spec.widgets,
+      widgets: [...widgets, canvas],
       interactionRules: [],
     };
   });
@@ -243,27 +264,33 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
     case "landing-page":
       return createLandingProject(project);
     case "form-flow": {
-      const panelX = 670;
-      const panelY = 106;
-      const contentX = panelX + 28;
-      const contentY = panelY + 24;
-      const stepOne = widget("dynamic-panel", "Step 1: Details", panelX, panelY, 470, 560, {
+      const panelX = 570;
+      const panelY = 126;
+      const contentX = panelX + 48;
+      const contentY = panelY + 48;
+      const formWidth = 664;
+      const inputStyle = { fill: "#ffffff", fillOpacity: 1, stroke: "#d9d5e5", strokeWidth: 1, cornerRadius: 10 };
+      const stepOne = widget("dynamic-panel", "Step 1: Details", panelX, panelY, 790, 560, {
         label: "Step 1: Details",
-        color: "#a9afbd",
+        color: "#6d687e",
         activeStateId: "",
         states: [],
-      }, { fill: "#20222b", fillOpacity: 1, stroke: "#343743", strokeWidth: 1, cornerRadius: 12 });
-      const continueButton = button("Continue", contentX, contentY + 262, 410);
-      const termsText = bodyText("By continuing, you agree to our Terms and Privacy Policy.", contentX, contentY + 326, 410, 34, "#81899a");
-      const finishButton = button("Finish", contentX, contentY + 184, 410);
+      }, { fill: "#ffffff", fillOpacity: 1, stroke: "#e5e1ee", strokeWidth: 1, cornerRadius: 20 });
+      const continueButton = button("Continue", contentX, contentY + 320, formWidth);
+      const termsText = bodyText("By continuing, you agree to our Terms and Privacy Policy.", contentX, contentY + 384, formWidth, 34, "#777286");
+      const finishButton = button("Finish", contentX, contentY + 324, formWidth);
       const firstState = {
         id: crypto.randomUUID(),
         name: "Your details",
         widgets: [
-          text("Create your account", contentX, contentY, 390, 40, 26, "#f2f1f8"),
-          bodyText("Start with the basics. You can add the rest later.", contentX, contentY + 44, 410, 38, "#a9afbd"),
-          widget("input", "Full name", contentX, contentY + 108, 410, 46, { label: "Full name", placeholder: "Alex Morgan" }),
-          widget("input", "Email address", contentX, contentY + 182, 410, 46, { label: "Email address", placeholder: "you@example.com" }),
+          widget("badge", "Step 1 of 2", contentX, contentY, 112, 28, {
+            label: "STEP 1 OF 2",
+            color: "#4f36b3",
+          }, { fill: "#ece7ff", fillOpacity: 1, stroke: null, strokeWidth: 0, cornerRadius: 10 }),
+          text("Create your account", contentX, contentY + 48, formWidth, 40, 28, "#20202b"),
+          bodyText("Start with the basics. You can add the rest later.", contentX, contentY + 96, formWidth, 28, "#6d687e", 15),
+          widget("input", "Full name", contentX, contentY + 158, formWidth, 54, { label: "Full name", placeholder: "Alex Morgan" }, inputStyle),
+          widget("input", "Email address", contentX, contentY + 246, formWidth, 54, { label: "Email address", placeholder: "you@example.com", type: "email" }, inputStyle),
           continueButton,
           termsText,
         ],
@@ -272,8 +299,15 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
         id: crypto.randomUUID(),
         name: "Confirmation",
         widgets: [
-          text("You're all set", contentX, contentY, 410, 42, 28, "#f2f1f8"),
-          bodyText("Your account is ready. Review your details to finish.", contentX, contentY + 56, 410, 42, "#a9afbd", 16),
+          widget("badge", "Step 2 of 2", contentX, contentY, 112, 28, {
+            label: "STEP 2 OF 2",
+            color: "#17795a",
+          }, { fill: "#e3f6ee", fillOpacity: 1, stroke: null, strokeWidth: 0, cornerRadius: 10 }),
+          text("You're all set", contentX, contentY + 48, formWidth, 42, 30, "#20202b"),
+          bodyText("Your account is ready. Review your details to finish.", contentX, contentY + 104, formWidth, 42, "#6d687e", 16),
+          surface("Account ready summary", contentX, contentY + 176, formWidth, 92, "#f6f4fc"),
+          text("ACCOUNT STATUS", contentX + 20, contentY + 194, 240, 16, 11, "#777286"),
+          text("Ready to continue", contentX + 20, contentY + 218, 360, 24, 16, "#20202b"),
           finishButton,
         ],
       };
@@ -285,22 +319,27 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
           activeStateId: firstState.id,
         },
       };
-      const startOver = button("Back to sign up", 300, 340, 220);
-      const understand = button("I understand", 300, 330, 200);
+      const startOver = button("Back to sign up", 520, 676, 400);
+      const understand = button("Back to sign up", 520, 686, 400);
       return createStarterFlow(project, "Form flow", [
         {
           key: "form",
           name: "Form flow",
           device: DEFAULT_DEVICE_PRESET,
           widgets: [
-            surface("Welcome panel", 300, 106, 320, 560, "#252335"),
-            text("A simple sign-up flow", 300, 34, 840, 42, 28),
-            text("Make room for\nwhat’s next.", 332, 202, 260, 100, 30, "#f2f1f8"),
-            bodyText("A calmer way to turn your ideas into something real.", 332, 320, 252, 68, "#a9afbd"),
-            widget("badge", "Step 1 of 2", 332, 440, 112, 30, {
+            surface("Brand panel", 0, 0, 470, 900, "#17142b", null),
+            surface("Brand mark", 64, 72, 40, 40, "#6a4bd8", null),
+            text("PROTOFLOW", 120, 80, 260, 28, 16, "#ffffff"),
+            text("A SIMPLE SIGN-UP FLOW", 64, 232, 320, 22, 12, "#b7aadf"),
+            text("Make room for\nwhat’s next.", 64, 278, 340, 124, 42, "#ffffff"),
+            bodyText("A calmer way to turn your ideas into something real. Start with the basics and finish in just two steps.", 64, 432, 330, 112, "#cfc9ea", 17),
+            widget("badge", "Step 1 of 2", 64, 618, 130, 34, {
               label: "STEP 1 OF 2",
-              color: "#f2f1f8",
-            }, { fill: "#44365e", fillOpacity: 1, stroke: "#5a487c", strokeWidth: 1, cornerRadius: 10 }),
+              color: "#ffffff",
+            }, { fill: "#352b58", fillOpacity: 1, stroke: "#514477", strokeWidth: 1, cornerRadius: 12 }),
+            text("Private by design. Your prototype stays on this device.", 64, 760, 340, 54, 13, "#a9a3c9"),
+            text("Let's get you started", 570, 46, 790, 38, 28, "#20202b"),
+            bodyText("Tell us a little about yourself to get started.", 570, 88, 790, 26, "#6d687e", 15),
             panel,
           ],
         },
@@ -309,8 +348,22 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
           name: "Welcome",
           device: DEFAULT_DEVICE_PRESET,
           widgets: [
-            text("Welcome to ProtoFlow", 300, 200, 840, 60, 40),
-            bodyText("Your account is ready. Pick up where you left off.", 300, 280, 640, 30, "#5c6472", 18),
+            surface("Welcome card", 240, 96, 960, 708, "#ffffff", "#e5e1ee"),
+            widget("ellipse", "Success badge background", 680, 164, 80, 80, {}, { fill: "#e3f6ee", fillOpacity: 1, stroke: null, strokeWidth: 0 }),
+            widget("icon", "Success check", 706, 190, 28, 28, { iconName: "Check" }, { fill: "#1f9d6b", stroke: "#1f9d6b", strokeWidth: 2 }),
+            text("WELCOME TO PROTOFLOW", 440, 286, 560, 20, 12, "#4f36b3"),
+            text("Your account is ready", 360, 326, 720, 60, 40, "#20202b"),
+            bodyText("Pick up where you left off. Here are three good ways to make your first prototype.", 400, 402, 640, 54, "#6d687e", 17),
+            ...([
+              ["01", "Choose a template", "Start with a ready-made flow."],
+              ["02", "Connect screens", "Make every button lead somewhere."],
+              ["03", "Share a preview", "Get feedback while you build."],
+            ] as const).flatMap(([number, heading, detail], index) => [
+              surface(`${heading} card`, 310 + index * 280, 502, 250, 116, "#f6f4fc", "#e5e1ee"),
+              text(number, 334 + index * 280, 522, 40, 24, 13, "#6a4bd8"),
+              text(heading, 334 + index * 280, 556, 220, 22, 15, "#20202b"),
+              bodyText(detail, 334 + index * 280, 584, 210, 34, "#6d687e", 13),
+            ]),
             startOver,
           ],
         },
@@ -319,9 +372,16 @@ export function createStarterProject(templateId: StarterTemplateId): Project {
           name: "Terms and privacy",
           device: DEFAULT_DEVICE_PRESET,
           widgets: [
-            text("Terms and privacy", 300, 60, 840, 42, 28),
-            bodyText("These are sample terms for your prototype. Replace them with your own before you share it.", 300, 124, 700, 60, "#5c6472", 16),
-            bodyText("We only use your details to create your account and to send you messages you asked for.", 300, 204, 700, 60, "#5c6472", 16),
+            surface("Terms card", 240, 96, 960, 708, "#ffffff", "#e5e1ee"),
+            text("YOUR ACCOUNT", 320, 150, 500, 20, 12, "#4f36b3"),
+            text("Terms and privacy", 320, 190, 760, 48, 34, "#20202b"),
+            bodyText("These are sample terms for your prototype. Replace them with your own before you share it.", 320, 266, 760, 68, "#6d687e", 17),
+            surface("Your information card", 320, 374, 800, 132, "#f6f4fc", "#e5e1ee"),
+            text("Your information", 352, 396, 700, 24, 16, "#20202b"),
+            bodyText("We use your details to set up your account and send requested messages. Your details stay private.", 352, 430, 720, 58, "#6d687e", 14),
+            surface("Your choices card", 320, 530, 800, 108, "#f6f4fc", "#e5e1ee"),
+            text("Your choices", 352, 552, 700, 24, 16, "#20202b"),
+            bodyText("You can update your preferences or leave the flow at any time.", 352, 586, 720, 34, "#6d687e", 14),
             understand,
           ],
         },

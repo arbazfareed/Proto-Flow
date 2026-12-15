@@ -36,17 +36,18 @@ describe("onboarding starter projects", () => {
     const panel = project.screens[0].widgets.find((item) => item.type === "dynamic-panel");
     expect(panel?.props.states).toHaveLength(2);
     expect(panel).toMatchObject({
-      x: 670,
-      y: 106,
-      style: { fill: "#20222b", cornerRadius: 12 },
+      x: 570,
+      y: 126,
+      height: 560,
+      style: { fill: "#ffffff", cornerRadius: 20 },
     });
     expect(panel?.props.states).toEqual(expect.arrayContaining([
       expect.objectContaining({
         widgets: expect.arrayContaining([
           expect.objectContaining({
             name: "Create your account",
-            x: 698,
-            y: 130,
+            x: 618,
+            y: 222,
           }),
         ]),
       }),
@@ -64,7 +65,7 @@ describe("onboarding starter projects", () => {
           props: expect.objectContaining({
             label: "Member name",
             text: "{{item.name}}",
-            fontFamily: "Arial",
+            fontFamily: "Inter Variable",
             fontSize: 16,
             fontWeight: "bold",
             align: "left",
@@ -177,6 +178,23 @@ describe("every starter template is a clickable flow (B42)", () => {
     }
   });
 
+  it.each(FLOW_TEMPLATES)("%s gives every screen a styled canvas background", (template) => {
+    const project = createStarterProject(template);
+    for (const screen of project.screens) {
+      const background = screen.widgets[screen.widgets.length - 1];
+      expect(background, `${screen.name} is missing its background`).toMatchObject({
+        type: "rectangle",
+        name: "Canvas background",
+        x: 0,
+        y: 0,
+        zIndex: -1,
+        locked: true,
+        props: { safeAreaExempt: true },
+        style: { stroke: null },
+      });
+    }
+  });
+
   describe.each(FLOW_TEMPLATES)("%s in the shared preview", (template: StarterTemplateId) => {
     // Building the page is the slow part, so it is built once per template and opened fresh for each click.
     const open = (html: string) => new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true });
@@ -262,7 +280,7 @@ describe("every starter template is a clickable flow (B42)", () => {
     const finish = rules.find((rule) => rule.actions[0].type === "navigate" && rule.widgetId !== undefined &&
       JSON.stringify(panel).includes(rule.widgetId) && rule !== toSecondState)!;
     press(finish.widgetId as string);
-    expect(page()).toContain("Welcome to ProtoFlow");
+    expect(page()).toContain("Your account is ready");
     dom.window.close();
   });
 });

@@ -77,17 +77,17 @@ const ink = (fill: string): Style => ({ fill, fillOpacity: 1, stroke: null, stro
 
 /** A bold heading. `height` should fit the lines it will wrap to. */
 export function title(text: string, x: number, y: number, width: number, height: number, size = 40, color: string = C.ink, align = "left") {
-  return make("heading", text, x, y, width, height, { text, fontFamily: "Arial", fontSize: size, fontWeight: "bold", align, lineHeight: 1.15 }, ink(color));
+  return make("heading", text, x, y, width, height, { text, fontFamily: "Inter Variable", fontSize: size, fontWeight: "bold", align, lineHeight: 1.15 }, ink(color));
 }
 
 /** Body text. */
 export function copy(text: string, x: number, y: number, width: number, height: number, size = 16, color: string = C.muted, align = "left") {
-  return make("text", text, x, y, width, height, { text, fontFamily: "Arial", fontSize: size, fontWeight: "normal", align, lineHeight: 1.45 }, ink(color));
+  return make("text", text, x, y, width, height, { text, fontFamily: "Inter Variable", fontSize: size, fontWeight: "normal", align, lineHeight: 1.45 }, ink(color));
 }
 
 /** A small bold line of text, for names, prices and row labels. */
 export function strong(text: string, x: number, y: number, width: number, size = 15, color: string = C.ink, align = "left") {
-  return make("text", text, x, y, width, Math.ceil(size * 1.4), { text, fontFamily: "Arial", fontSize: size, fontWeight: "bold", align, lineHeight: 1.2 }, ink(color));
+  return make("text", text, x, y, width, Math.ceil(size * 1.4), { text, fontFamily: "Inter Variable", fontSize: size, fontWeight: "bold", align, lineHeight: 1.2 }, ink(color));
 }
 
 /** A rounded rectangle used as a card, band or background. */
@@ -215,6 +215,7 @@ export interface StarterScreenSpec {
   name: string;
   device: DevicePreset;
   widgets: Widget[];
+  canvasFill?: string;
   /** The first widget gets mobile and tablet layouts, so the breakpoint switcher shows something. */
   responsive?: boolean;
 }
@@ -242,6 +243,29 @@ export function createStarterFlow(
   };
   const screens: Screen[] = specs.map((spec) => {
     const touch = spec.device.category === "phone" || spec.device.category === "tablet";
+    const widgets = spec.responsive
+      ? spec.widgets.map((item, index) => index === 0
+        ? {
+            ...item,
+            overrides: {
+              mobile: { width: Math.min(item.width, 340), x: 24 },
+              tablet: { width: Math.min(item.width, 640), x: 48 },
+            },
+          }
+        : item)
+      : spec.widgets;
+    const canvas = make(
+      "rectangle",
+      "Canvas background",
+      0,
+      0,
+      spec.device.viewport.width,
+      spec.device.viewport.height,
+      { safeAreaExempt: true },
+      { fill: spec.canvasFill ?? C.soft, fillOpacity: 1, stroke: null, strokeWidth: 0 },
+    );
+    canvas.zIndex = -1;
+    canvas.locked = true;
     return {
       ...project.screens[0],
       id: idOf(spec.key),
@@ -249,17 +273,7 @@ export function createStarterFlow(
       device: toScreenDevice(spec.device),
       inputMode: touch ? "both" : "mouse",
       breakpoints: createDefaultBreakpoints(spec.device.viewport.width, spec.device.viewport.height),
-      widgets: spec.responsive
-        ? spec.widgets.map((item, index) => index === 0
-          ? {
-              ...item,
-              overrides: {
-                mobile: { width: Math.min(item.width, 340), x: 24 },
-                tablet: { width: Math.min(item.width, 640), x: 48 },
-              },
-            }
-          : item)
-        : spec.widgets,
+      widgets: [...widgets, canvas],
       interactionRules: [],
     };
   });
