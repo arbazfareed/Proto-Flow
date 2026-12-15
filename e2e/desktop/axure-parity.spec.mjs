@@ -132,8 +132,13 @@ describe("Windows desktop Axure-parity workflows", () => {
 
     await canvasViewOptionsButton.click();
     await $('//button[normalize-space(.)="Flow"]').click();
-    await $('[aria-label="Screen flow diagram"]').waitForDisplayed();
+    const flowDiagram = await $('[aria-label="Screen flow diagram"]');
+    await flowDiagram.waitForDisplayed();
     await $('[aria-label="Responsive web screen"]').waitForDisplayed();
+    const flowEdgeHitTarget = await $(".flow-edge-hit");
+    const flowEdgeVisiblePath = await $(".flow-edge-visible");
+    expect(await flowEdgeHitTarget.getAttribute("marker-end")).toBe(null);
+    expect(await flowEdgeVisiblePath.getAttribute("marker-end")).toBe("url(#flow-arrow)");
     await $('[aria-label="Workspace view"]').$('button[aria-pressed="false"]').click();
 
     await $('[aria-label="Quick actions"]').click();

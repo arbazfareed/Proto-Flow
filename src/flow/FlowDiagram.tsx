@@ -393,7 +393,6 @@ export function FlowDiagram({ onNotify, onOpenScreen }: FlowDiagramProps) {
                   <path
                     className="flow-edge-hit"
                     d={`M ${x1} ${y1} C ${x1 + curve} ${y1}, ${x2 - curve} ${y2}, ${x2} ${y2}`}
-                    markerEnd="url(#flow-arrow)"
                   />
                   <path
                     className="flow-edge-visible"
