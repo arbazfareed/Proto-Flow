@@ -11,6 +11,20 @@ test("blank canvas guidance is visible with the default device frame", async ({ 
   await expect(emptyState.getByRole("button", { name: "Save your project" })).toBeVisible();
 });
 
+test("empty canvas guidance can be dismissed without saving the blank project", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+
+  let downloadStarted = false;
+  page.on("download", () => {
+    downloadStarted = true;
+  });
+  await page.getByRole("button", { name: "Dismiss empty canvas message" }).click();
+
+  await expect(page.locator(".canvas-empty-state")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Rename project: Untitled project" })).toBeVisible();
+  expect(downloadStarted).toBe(false);
+});
+
 test("product wordmark remains visible without colliding with actions on a narrow window", async ({ page }) => {
   await startWorkspace(page, "Blank project");
   await page.setViewportSize({ width: 390, height: 844 });

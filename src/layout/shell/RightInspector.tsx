@@ -8,7 +8,7 @@ import { ScreenLayerSidebar } from "../ScreenLayerSidebar";
 import { WidgetIcon } from "../widgetIcons";
 import { WidgetNotesPanel } from "../WidgetNotes";
 import { ArrowRight, Bell, Layers2, Lock, PanelRightClose, Sparkles } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DynamicPanelSection } from "./DynamicPanelSection";
 import { GeometrySection } from "./GeometrySection";
 import { RepeaterBindingSection, RepeaterSection } from "./RepeaterSections";
@@ -28,6 +28,7 @@ export function RightInspector({ onToggle, onUpdates, onRename, tutorialProjectI
   const inspectorTab = useStore((state) => state.inspectorTab);
   const setInspectorTab = useStore((state) => state.setInspectorTab);
   const project = useStore((state) => state.project);
+  const [projectNameDraft, setProjectNameDraft] = useState(project.name);
   const activeScreenId = useStore((state) => state.getActiveScreenId());
   const activeBreakpointId = useStore((state) => state.activeBreakpointId);
   const selectedIds = useStore((state) => state.selectedIds);
@@ -36,6 +37,14 @@ export function RightInspector({ onToggle, onUpdates, onRename, tutorialProjectI
   const rightPanelOpen = useStore((state) => state.rightPanelOpen);
   const dockRef = useRef<HTMLElement>(null);
   const displayPath = filePath ? filePath.replaceAll("\\", "/").split("/").at(-1) : "Not saved yet";
+  useEffect(() => {
+    setProjectNameDraft(project.name);
+  }, [project.name]);
+  const finishProjectNameEdit = () => {
+    const nextName = projectNameDraft.trim().slice(0, 120);
+    setProjectNameDraft(nextName || project.name);
+    if (nextName && nextName !== project.name) onRename(nextName);
+  };
   const selectedScreen = project.screens.find((screen) => screen.id === activeScreenId);
   const selectedWidgets =
     selectedScreen ? collectWidgetsDeep(selectedScreen.widgets).filter(
@@ -202,7 +211,22 @@ export function RightInspector({ onToggle, onUpdates, onRename, tutorialProjectI
             <div className="inspector-rule" />
             <div className="section-label inspector-project-label"><span>PROJECT DETAILS</span></div>
             <label className="field-label" htmlFor="project-name">Project name</label>
-            <input id="project-name" className="text-field" value={project.name} maxLength={120} onChange={(event) => onRename(event.currentTarget.value)} />
+            <input
+              id="project-name"
+              className="text-field"
+              value={projectNameDraft}
+              maxLength={120}
+              aria-required="true"
+              onChange={(event) => setProjectNameDraft(event.currentTarget.value)}
+              onBlur={finishProjectNameEdit}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.currentTarget.blur();
+                } else if (event.key === "Escape") {
+                  setProjectNameDraft(project.name);
+                }
+              }}
+            />
             <p className="field-hint">A name helps keep your ideas organized.</p>
             <div className="inspector-rule" />
             <div className="detail-row"><span>File</span><span className={`file-value ${filePath ? "" : "muted-value"}`} title={filePath ?? "Not saved yet"}>{displayPath}</span></div>
