@@ -74,20 +74,40 @@ function syncYMap(target: Y.Map<unknown>, source: Record<string, unknown>): void
 function syncYArray(target: Y.Array<unknown>, source: unknown[]): void {
   const current = target.toArray();
   if (source.every((value) => typeof value === "object" && value !== null && "id" in value)) {
-    const byId = new Map(current.map((value) => [
+    const sourceIds = source.map((value) => (value as { id: unknown }).id);
+    const currentIds = current.map((value) =>
       value instanceof Y.Map ? value.get("id") : undefined,
-      value,
-    ] as const));
-    const next = source.map((value) => {
-      const item = byId.get((value as { id: unknown }).id);
-      return item instanceof Y.Map ? item : new Y.Map<unknown>();
-    });
-    if (current.length !== next.length || current.some((item, index) => item !== next[index])) {
+    );
+    const sourceIdSet = new Set(sourceIds);
+    const currentIdSet = new Set(currentIds);
+    const currentSharedOrder = currentIds.filter((id) => sourceIdSet.has(id));
+    const sourceSharedOrder = sourceIds.filter((id) => currentIdSet.has(id));
+    const orderChanged = currentSharedOrder.length !== sourceSharedOrder.length ||
+      currentSharedOrder.some((id, index) => id !== sourceSharedOrder[index]);
+
+    if (orderChanged) {
       if (current.length > 0) target.delete(0, current.length);
-      if (next.length > 0) target.insert(0, next);
+      if (source.length > 0) target.insert(0, source.map(() => new Y.Map<unknown>()));
+      source.forEach((value, index) => {
+        const item = target.get(index);
+        if (item instanceof Y.Map) syncYMap(item, value as Record<string, unknown>);
+      });
+      return;
+    } else {
+      for (let index = current.length - 1; index >= 0; index -= 1) {
+        if (!(current[index] instanceof Y.Map) || !sourceIdSet.has(currentIds[index])) {
+          target.delete(index, 1);
+        }
+      }
     }
+
     source.forEach((value, index) => {
-      const item = target.get(index);
+      const id = (value as { id: unknown }).id;
+      let item = target.get(index);
+      if (!(item instanceof Y.Map) || item.get("id") !== id) {
+        item = new Y.Map<unknown>();
+        target.insert(index, [item]);
+      }
       if (item instanceof Y.Map) syncYMap(item, value as Record<string, unknown>);
     });
     return;

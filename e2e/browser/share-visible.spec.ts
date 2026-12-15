@@ -24,3 +24,13 @@ test("B58: Share, Collaborate and the exports are in Quick actions", async ({ pa
     await expect(page.getByRole("option", { name })).toBeVisible();
   }
 });
+
+test("Collaboration panel explains wallet requirement when offline", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+  await page.getByRole("button", { name: "Collaborate", exact: true }).click();
+
+  const panel = page.getByRole("dialog", { name: "Start a session" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button", { name: /Start collaboration/ })).toBeDisabled();
+  await expect(panel.getByRole("alert")).toHaveText("Sync your wallet to create or join a session.");
+});
