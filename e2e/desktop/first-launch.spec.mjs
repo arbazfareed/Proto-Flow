@@ -60,6 +60,7 @@ describe("Windows desktop first launch", () => {
 
     await expect($('[aria-label="Quick actions"]')).toBeDisplayed();
     await expect($('[data-onboarding-target="canvas"]')).toBeDisplayed();
+    await expect($(".canvas-empty-state.is-over-device")).toBeDisplayed();
     await expect($(".document-name")).toHaveText("Untitled project");
     const savedOnboarding = await browser.execute(() =>
       JSON.parse(localStorage.getItem("protoflow.onboarding.v1") ?? "null"),
