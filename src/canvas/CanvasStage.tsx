@@ -130,8 +130,8 @@ export function CanvasStage(props: CanvasStageProps) {
         <CanvasWarnings ctx={ctx9} />
 
         <CanvasSelectionBox ctx={ctx9} />
-      {screenWidgets.length === 0 && !showDeviceFrame && (
-        <div className="canvas-empty-state">
+      {screenWidgets.length === 0 && (
+        <div className={`canvas-empty-state${showDeviceFrame ? " is-over-device" : ""}`}>
           <div className="empty-icon-wrap"><span className="empty-canvas-mark">PF</span></div>
           <span className="eyebrow">YOUR CANVAS IS READY</span>
           <h1>A little room to think.</h1>
