@@ -65,6 +65,10 @@ function isPickerCancelled(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+function isFileAccessDenied(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "NotAllowedError";
+}
+
 /**
  * The file the browser last saved to or opened, so Save writes into the same file instead of
  * downloading another copy each time (B62). It is only used while the project's file name still
@@ -163,18 +167,31 @@ async function saveProjectInBrowser(
 export async function openProjectFile(): Promise<{ project: Project; path: string } | null> {
   if (!isTauri()) {
     let handle: BrowserFileHandle | null = null;
-    let file: File | null;
+    let file: File | null = null;
     const access = getBrowserFileAccess();
+    let useInputPicker = !access?.showOpenFilePicker;
     if (access?.showOpenFilePicker) {
       try {
         [handle] = await access.showOpenFilePicker({ types: PROJECT_FILE_TYPES, multiple: false });
       } catch (error) {
         if (isPickerCancelled(error)) return null;
-        throw error;
+        if (!isFileAccessDenied(error)) throw error;
+        useInputPicker = true;
       }
-      file = handle ? await handle.getFile() : null;
-    } else {
+      if (handle) {
+        try {
+          file = await handle.getFile();
+        } catch (error) {
+          if (!isFileAccessDenied(error)) throw error;
+          handle = null;
+          useInputPicker = true;
+        }
+      }
+    }
+    if (useInputPicker) {
       file = await pickProjectFileInBrowser();
+    } else if (!handle) {
+      file = null;
     }
     if (!file) return null;
     if (file.size > MAX_BROWSER_PROJECT_BYTES) {

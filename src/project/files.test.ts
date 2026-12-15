@@ -363,6 +363,57 @@ describe("opening a .pflow file in the browser (B45)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("falls back to the file input when the browser denies access to the selected handle", async () => {
+    const project = createEmptyProject("Reopened through fallback");
+    const content = serializeProject(project);
+    const handle = {
+      name: "Blocked.pflow",
+      getFile: vi.fn(async () => {
+        throw new DOMException(
+          "The request is not allowed by the user agent or the platform in the current context.",
+          "NotAllowedError",
+        );
+      }),
+    };
+    const showOpenFilePicker = vi.fn(async () => [handle]);
+    const input = stubFilePicker("choose", {
+      name: "Reopened through fallback.pflow",
+      size: content.length,
+      text: async () => content,
+    });
+    vi.stubGlobal("window", { showOpenFilePicker });
+
+    await expect(openProjectFile()).resolves.toEqual({
+      project,
+      path: "Reopened through fallback.pflow",
+    });
+    expect(showOpenFilePicker).toHaveBeenCalledOnce();
+    expect(handle.getFile).toHaveBeenCalledOnce();
+    expect(input.click).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  it("falls back to the file input when the browser blocks its open picker", async () => {
+    const project = createEmptyProject("Picker fallback");
+    const content = serializeProject(project);
+    const showOpenFilePicker = vi.fn(async () => {
+      throw new DOMException("File picker unavailable in this context.", "NotAllowedError");
+    });
+    const input = stubFilePicker("choose", {
+      name: "Picker fallback.pflow",
+      size: content.length,
+      text: async () => content,
+    });
+    vi.stubGlobal("window", { showOpenFilePicker });
+
+    await expect(openProjectFile()).resolves.toEqual({
+      project,
+      path: "Picker fallback.pflow",
+    });
+    expect(input.click).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
   it("returns null when the picker is closed without choosing a file", async () => {
     stubFilePicker("cancel");
 
