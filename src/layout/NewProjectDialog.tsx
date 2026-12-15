@@ -42,11 +42,15 @@ export function NewProjectDialog({
               >
                 <span className={`template-thumbnail thumbnail-${item.icon}`} aria-hidden="true">
                   <span className="thumbnail-window"><i /><i /><i /></span>
-                  <span className="thumbnail-content"><i /><i /><i /></span>
+                  <span className="thumbnail-sidebar" />
+                  <span className="thumbnail-content"><i /><i /><i /><i /></span>
                   <span className="thumbnail-accent" />
                 </span>
                 <span className="template-copy">
-                  <strong>{item.title}</strong>
+                  <span className="template-copy-heading">
+                    <strong>{item.title}</strong>
+                    <small className="template-category">{item.category}</small>
+                  </span>
                   <small>{item.detail}</small>
                 </span>
               </button>

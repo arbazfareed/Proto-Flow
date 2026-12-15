@@ -48,10 +48,12 @@ describe("device frame geometry", () => {
     const underNotch = createShapeWidget("rectangle", 20, 20, 60, 30);
     const rotated = createShapeWidget("rectangle", 20, 61, 30, 30);
     rotated.rotation = 45;
+    const fullBleedBackground = createShapeWidget("rectangle", 0, 0, device.width, device.height);
+    fullBleedBackground.props.safeAreaExempt = true;
     const hiddenOutside = createShapeWidget("rectangle", 20, 20, 60, 30);
     hiddenOutside.visible = false;
 
-    expect(getWidgetsOutsideSafeArea([inside, underNotch, rotated, hiddenOutside], device).map((item) => item.id))
+    expect(getWidgetsOutsideSafeArea([inside, underNotch, rotated, fullBleedBackground, hiddenOutside], device).map((item) => item.id))
       .toEqual([underNotch.id, rotated.id]);
   });
 

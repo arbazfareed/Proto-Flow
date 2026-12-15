@@ -211,7 +211,7 @@ export function OnboardingWizard({
       <div className={`onboarding-overlay${step === 3 ? " is-tour" : ""}${step === 2 ? " is-device-tour" : ""}`}>
         <section
           ref={panelRef}
-          className={`onboarding-card${step === 3 ? " onboarding-tour-card" : ""}${step === 2 ? " onboarding-device-tour-card" : ""}`}
+          className={`onboarding-card${step === 1 ? " onboarding-template-selection-card" : ""}${step === 3 ? " onboarding-tour-card" : ""}${step === 2 ? " onboarding-device-tour-card" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby="onboarding-title"
@@ -309,11 +309,15 @@ export function OnboardingWizard({
                     >
                       <span className={`template-thumbnail thumbnail-${item.icon}`} aria-hidden="true">
                         <span className="thumbnail-window"><i /><i /><i /></span>
-                        <span className="thumbnail-content"><i /><i /><i /></span>
+                        <span className="thumbnail-sidebar" />
+                        <span className="thumbnail-content"><i /><i /><i /><i /></span>
                         <span className="thumbnail-accent" />
                       </span>
                       <span className="template-copy">
-                        <strong>{item.title}</strong>
+                        <span className="template-copy-heading">
+                          <strong>{item.title}</strong>
+                          <small className="template-category">{item.category}</small>
+                        </span>
                         <small>{item.detail}</small>
                       </span>
                       {active && <Check className="template-selected-check" size={16} aria-hidden="true" />}

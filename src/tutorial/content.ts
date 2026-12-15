@@ -24,19 +24,19 @@ export const TUTORIAL_UI_STRINGS = {
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   {
     title: "Select a shape",
-    instruction: "Click the blue rectangle on the Home screen to select it.",
+    instruction: "Click the welcome card on the Home screen to select it.",
     target: "canvas",
     axure: "In Axure, you select widgets on the page canvas in much the same way.",
   },
   {
     title: "Move it on the canvas",
-    instruction: "Drag the blue rectangle. Watch its position update in the inspector.",
+    instruction: "Drag the welcome card. Watch its position update in the inspector.",
     target: "canvas",
     axure: "This is the same direct-manipulation workflow as moving a widget on an Axure page.",
   },
   {
     title: "Change its style",
-    instruction: "With the rectangle selected, change its Fill in the Style inspector.",
+    instruction: "With the welcome card selected, change its Fill in the Style inspector.",
     target: "inspector",
     axure: "Axure's Style panel has the same role: adjust the selected widget's visual properties.",
   },
