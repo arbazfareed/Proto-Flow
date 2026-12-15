@@ -3,7 +3,8 @@ import { LAYER_DRAG_MIME } from "../project/layerDrag";
 import { ELEMENT_DRAG_MIME } from "./elementDrag";
 import { CanvasPerformanceOverlay } from "./stage/CanvasOverlays";
 import { isTauri } from "@tauri-apps/api/core";
-import { ArrowDownToLine, FolderOpen } from "lucide-react";
+import { ArrowDownToLine, FolderOpen, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { CanvasStageProps } from "./stage/canvasTypes";
 import { useCanvasState } from "./stage/useCanvasState";
 import { useCanvasDerived } from "./stage/useCanvasDerived";
@@ -38,6 +39,11 @@ export function CanvasStage(props: CanvasStageProps) {
   useCanvasShortcuts(ctx8);
   useCanvasEffects(ctx8);
   const ctx9 = { ...ctx8, ...useCanvasPointerHandlers(ctx8) };
+  const [dismissedEmptyStateKey, setDismissedEmptyStateKey] = useState<string | null>(null);
+  const emptyStateKey = `${ctx9.project.id}:${ctx9.activeScreen?.id ?? ""}`;
+  useEffect(() => {
+    if (ctx9.screenWidgets.length > 0) setDismissedEmptyStateKey(null);
+  }, [ctx9.screenWidgets.length]);
   const { activeTool, onSaveAs, onOpen, onOpenPalette, surfaceRef, spacePressed, panMode, isPanning, zoom, pan, handlePointerDown, handlePointerMove, handlePointerUp, setCanvasContextMenu, updateCanvasDropFeedback, handleLayerDrop, handleElementDrop, clearCanvasDropFeedback, getWorldPositionFromClient, lastPointerWorldRef, handleImageFiles, imageInputRef, imageTargetRef, screenWidgets, activeDevice, culledNodeCount, activePanelCount, repeaterRowCount, showDeviceFrame, symbolNameDialog, setSymbolNameDialog, createSymbolFromSelection } = ctx9;
 
   return (
@@ -130,8 +136,17 @@ export function CanvasStage(props: CanvasStageProps) {
         <CanvasWarnings ctx={ctx9} />
 
         <CanvasSelectionBox ctx={ctx9} />
-      {screenWidgets.length === 0 && (
+      {screenWidgets.length === 0 && dismissedEmptyStateKey !== emptyStateKey && (
         <div className={`canvas-empty-state${showDeviceFrame ? " is-over-device" : ""}`}>
+          <button
+            type="button"
+            className="icon-button small-icon canvas-empty-dismiss"
+            aria-label="Dismiss empty canvas message"
+            title="Dismiss"
+            onClick={() => setDismissedEmptyStateKey(emptyStateKey)}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
           <div className="empty-icon-wrap"><span className="empty-canvas-mark">PF</span></div>
           <span className="eyebrow">YOUR CANVAS IS READY</span>
           <h1>A little room to think.</h1>

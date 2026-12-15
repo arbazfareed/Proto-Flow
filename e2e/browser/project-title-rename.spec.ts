@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "playwright/test";
 import { startWorkspace } from "./workspace";
 
@@ -56,4 +57,53 @@ test("project title rename enforces the 120-character limit", async ({ page }) =
     .toBe(120);
   await input.press("Enter");
   await expect(page.getByRole("button", { name: `Rename project: ${"x".repeat(120)}` })).toBeVisible();
+});
+
+test("inspector project name can be cleared before entering a replacement", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+
+  const input = page.getByRole("textbox", { name: "Project name" });
+  await input.fill("");
+  await expect(input).toHaveValue("");
+  await input.fill("Replacement title");
+  await input.press("Enter");
+
+  await expect(input).toHaveValue("Replacement title");
+  await expect(page.getByRole("button", { name: "Rename project: Replacement title" })).toBeVisible();
+});
+
+test("project title stays in sync across editor surfaces and project download", async ({ page }) => {
+  await startWorkspace(page, "Blank project");
+
+  const inspectorInput = page.getByRole("textbox", { name: "Project name" });
+  const breadcrumb = page.locator(".breadcrumb");
+  await expect(inspectorInput).toHaveValue("Untitled project");
+  await expect(breadcrumb).toContainText("Untitled project");
+
+  await inspectorInput.fill("Inspector title");
+  await inspectorInput.blur();
+  await expect(page.getByRole("button", { name: "Rename project: Inspector title" })).toBeVisible();
+  await expect(breadcrumb).toContainText("Inspector title");
+
+  await page.getByRole("button", { name: "Rename project: Inspector title" }).click();
+  const topbarInput = page.locator(".document-heading").getByRole("textbox", { name: "Project name" });
+  await topbarInput.fill("Top bar title");
+  await topbarInput.press("Enter");
+  await expect(inspectorInput).toHaveValue("Top bar title");
+  await expect(breadcrumb).toContainText("Top bar title");
+
+  await page.keyboard.press("Control+z");
+  await expect(inspectorInput).toHaveValue("Inspector title");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(inspectorInput).toHaveValue("Top bar title");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download .pflow project" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("Top bar title.pflow");
+
+  const path = await download.path();
+  expect(path).not.toBeNull();
+  const project = JSON.parse(await readFile(path!, "utf8")) as { name: string };
+  expect(project.name).toBe("Top bar title");
 });

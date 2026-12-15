@@ -211,7 +211,18 @@ export function CanvasArea({
             <StickyNote size={15} />
           </button>
           <HelpLink article="workspace-tour" label="canvas workspace" />
-          {!rightPanelOpen && <button className="icon-button small-icon" aria-label="Show inspector panel" onClick={onToggleRight}><PanelRightClose size={15} /></button>}
+          {!rightPanelOpen && (
+            <button
+              className="icon-button small-icon"
+              aria-label="Show inspector panel"
+              aria-controls="right-inspector"
+              aria-expanded={false}
+              title="Show inspector panel"
+              onClick={onToggleRight}
+            >
+              <PanelRightClose size={15} />
+            </button>
+          )}
           <div className="canvas-view-menu-anchor">
             <button
               className={`icon-button small-icon${viewMenuOpen ? " is-active" : ""}`}

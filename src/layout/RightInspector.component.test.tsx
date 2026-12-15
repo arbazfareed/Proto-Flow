@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmptyProject } from "../project/schema";
 import type { Widget } from "../project/schema";
@@ -24,9 +24,9 @@ function createButton(): Widget {
   };
 }
 
-function renderInspector() {
+function renderInspector(onRename = vi.fn()) {
   return renderWithProviders(
-    <RightInspector onToggle={vi.fn()} onUpdates={vi.fn()} onRename={vi.fn()} tutorialProjectId={null} />,
+    <RightInspector onToggle={vi.fn()} onUpdates={vi.fn()} onRename={onRename} tutorialProjectId={null} />,
   );
 }
 
@@ -47,6 +47,33 @@ describe("RightInspector selection (B48)", () => {
     expect(screen.getByText("PROJECT DETAILS")).toBeTruthy();
     expect(screen.getByText("UPDATES")).toBeTruthy();
     expect(screen.getByLabelText("Project name")).toBeTruthy();
+  });
+
+  it("allows clearing the title draft before entering a replacement", () => {
+    const onRename = vi.fn();
+    renderInspector(onRename);
+    const input = screen.getByLabelText("Project name");
+
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input).toHaveValue("");
+    fireEvent.change(input, { target: { value: "Replacement title" } });
+    expect(input).toHaveValue("Replacement title");
+    fireEvent.blur(input);
+
+    expect(onRename).toHaveBeenCalledOnce();
+    expect(onRename).toHaveBeenCalledWith("Replacement title");
+  });
+
+  it("restores the required project title if a blank draft is left empty", () => {
+    const onRename = vi.fn();
+    renderInspector(onRename);
+    const input = screen.getByLabelText("Project name");
+
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+
+    expect(input).toHaveValue("Untitled project");
+    expect(onRename).not.toHaveBeenCalled();
   });
 
   it("hides project details and updates while a widget is selected", () => {
