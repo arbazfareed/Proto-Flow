@@ -24,6 +24,7 @@ import {
 import type { WidgetStyle } from "../project/schema";
 import { getWidgetIconDefinition } from "../layout/widgetIcons";
 import { PLAIN_BOX_TYPES } from "../project/plainBoxes";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../project/textDefaults";
 
 export const PRIMITIVE_TOOLS = [
   "rectangle",
@@ -188,11 +189,11 @@ const CORE_SHAPE_TOOL_DEFINITIONS: Record<
     props: {
       text: "Text",
       fontFamily: "Arial",
-      fontSize: 24,
+      fontSize: DEFAULT_TEXT_FONT_SIZE,
       fontWeight: "normal",
       fontStyle: "normal",
       align: "left",
-      lineHeight: 1.2,
+      lineHeight: DEFAULT_TEXT_LINE_HEIGHT,
       autoSize: true,
     },
     icon: Type,

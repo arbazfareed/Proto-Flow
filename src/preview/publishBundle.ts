@@ -6,6 +6,7 @@ import { EXPRESSION_RUNTIME_SOURCE } from "../project/expressionRuntime.generate
 import { CONDITION_COMPARE_RUNTIME_SOURCE } from "../project/conditionCompare";
 import { LINK_RUNTIME_SOURCE } from "../project/links";
 import { ensureRichTextRuns } from "../project/richText";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../project/textDefaults";
 import interFont from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline";
 import interFontLicense from "@fontsource-variable/inter/LICENSE?raw";
 
@@ -29,6 +30,8 @@ const visibility = new Map();
 const panelStates = new Map();
 const panelTransitions = new Map();
 const repeaterData = new Map();
+const DEFAULT_TEXT_FONT_SIZE = ${DEFAULT_TEXT_FONT_SIZE};
+const DEFAULT_TEXT_LINE_HEIGHT = ${DEFAULT_TEXT_LINE_HEIGHT};
 let screenId = project.startScreenId;
 let backStack = [];
 let loadedScreen = "";
@@ -522,6 +525,7 @@ function renderWidget(widget, activeScreen, item, localVariables = {}) {
   element.style.transform = widget.rotation ? "rotate(" + widget.rotation + "deg)" : "";
   element.style.opacity = String(widget.opacity);
   const textWidget = ["text", "heading", "label", "paragraph", "link", "code"].includes(widget.type);
+  const canvasTextWidget = ["text", "heading", "label", "paragraph", "link"].includes(widget.type);
   element.style.color = typeof widget.props.color === "string"
     ? widget.props.color
     : typeof widget.props.textColor === "string"
@@ -543,11 +547,11 @@ function renderWidget(widget, activeScreen, item, localVariables = {}) {
     : "none";
   element.style.borderRadius = typeof widget.style.cornerRadius === "number" ? widget.style.cornerRadius + "px" : "";
   element.style.fontFamily = typeof widget.props.fontFamily === "string" ? widget.props.fontFamily : "Arial, sans-serif";
-  element.style.fontSize = (typeof widget.props.fontSize === "number" ? widget.props.fontSize : 16) + "px";
+  element.style.fontSize = (typeof widget.props.fontSize === "number" ? widget.props.fontSize : canvasTextWidget ? DEFAULT_TEXT_FONT_SIZE : 16) + "px";
   element.style.fontWeight = typeof widget.props.fontWeight === "string" ? widget.props.fontWeight : "normal";
   element.style.textAlign = typeof widget.props.align === "string" ? widget.props.align : "left";
   element.style.fontStyle = typeof widget.props.fontStyle === "string" ? widget.props.fontStyle : "normal";
-  element.style.lineHeight = typeof widget.props.lineHeight === "number" ? String(widget.props.lineHeight) : "";
+  element.style.lineHeight = typeof widget.props.lineHeight === "number" ? String(widget.props.lineHeight) : canvasTextWidget ? String(DEFAULT_TEXT_LINE_HEIGHT) : "";
   element.style.letterSpacing = typeof widget.props.letterSpacing === "number" ? widget.props.letterSpacing + "px" : "";
   element.style.textDecoration = widget.props.underline === true ? "underline" : "";
   // Text has no inner padding (as on the canvas and in Preview), so its letters are not cut off.

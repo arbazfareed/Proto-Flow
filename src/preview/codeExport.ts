@@ -5,6 +5,7 @@ import { EXPRESSION_RUNTIME_SOURCE } from "../project/expressionRuntime.generate
 import { CONDITION_COMPARE_RUNTIME_SOURCE } from "../project/conditionCompare";
 import { widgetNotesCodeComments } from "../project/widgetNotes";
 import { ensureRichTextRuns } from "../project/richText";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../project/textDefaults";
 import { projectIconSvgs } from "./iconExport";
 import interFont from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline";
 import interFontLicense from "@fontsource-variable/inter/LICENSE?raw";
@@ -427,6 +428,7 @@ ${CONDITION_COMPARE_RUNTIME_SOURCE}
     const position = layoutPosition(widget);
     // As in Preview: on text, Fill is the text colour; text has no padding; stroke 0 is none.
     const textWidget = ["text", "heading", "label", "paragraph", "link", "code"].includes(widget.type);
+    const canvasText = ["text", "heading", "label", "paragraph", "link"].includes(widget.type);
     const strokeWidth = typeof widget.style.strokeWidth === "number" ? widget.style.strokeWidth : 1;
     return ({
     position: "absolute",
@@ -446,11 +448,11 @@ ${CONDITION_COMPARE_RUNTIME_SOURCE}
     background: !textWidget && typeof widget.style.fill === "string" ? withOpacity(widget.style.fill, widget.style.fillOpacity) : "transparent",
     border: typeof widget.style.stroke === "string" && strokeWidth > 0 ? \`\${strokeWidth}px solid \${withOpacity(widget.style.stroke, widget.style.strokeOpacity)}\` : "none",
     borderRadius: typeof widget.style.cornerRadius === "number" ? widget.style.cornerRadius : undefined,
-    fontSize: typeof widget.props.fontSize === "number" ? widget.props.fontSize : 16,
+    fontSize: typeof widget.props.fontSize === "number" ? widget.props.fontSize : canvasText ? ${DEFAULT_TEXT_FONT_SIZE} : 16,
     textAlign: typeof widget.props.align === "string" ? widget.props.align as CSSProperties["textAlign"] : "left",
     whiteSpace: "pre-wrap",
     fontStyle: typeof widget.props.fontStyle === "string" ? widget.props.fontStyle as CSSProperties["fontStyle"] : undefined,
-    lineHeight: typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : undefined,
+    lineHeight: typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : canvasText ? ${DEFAULT_TEXT_LINE_HEIGHT} : undefined,
     letterSpacing: typeof widget.props.letterSpacing === "number" ? widget.props.letterSpacing : undefined,
     padding: typeof widget.props.padding === "number" ? widget.props.padding : textWidget ? 0 : 8,
     touchAction: screen.inputMode === "mouse" ? "manipulation" : "none",

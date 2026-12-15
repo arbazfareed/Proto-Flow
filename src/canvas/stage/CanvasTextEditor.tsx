@@ -5,6 +5,7 @@ import { richTextRunsToPlainText } from "../../project/richText";
 import { worldToScreen } from "../navigation";
 import { RichTextEditor } from "../RichTextEditor";
 import { MAX_WIDGET_TEXT_LENGTH } from "../shapes";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../../project/textDefaults";
 import { updateWidgetProps } from "./canvasWidgets";
 import type { CanvasPointerContext } from "./useCanvasPointerHandlers";
 
@@ -68,8 +69,8 @@ export function CanvasTextEditor({ ctx }: { ctx: CanvasPointerContext }) {
                 transform: `rotate(${widget.rotation}deg)`,
                 transformOrigin: "top left",
                 fontFamily: typeof widget.props.fontFamily === "string" ? widget.props.fontFamily : "Arial",
-                fontSize: `${(typeof widget.props.fontSize === "number" ? widget.props.fontSize : 14) * zoom}px`,
-                lineHeight: String(typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : 1.2),
+                fontSize: `${(typeof widget.props.fontSize === "number" ? widget.props.fontSize : DEFAULT_TEXT_FONT_SIZE) * zoom}px`,
+                lineHeight: String(typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : DEFAULT_TEXT_LINE_HEIGHT),
               }}
               onCommit={(runs) => {
                 updateWidgetProps(widget.id, {
@@ -95,8 +96,8 @@ export function CanvasTextEditor({ ctx }: { ctx: CanvasPointerContext }) {
                 height,
                 transform: `rotate(${widget.rotation}deg)`,
                 fontFamily: typeof widget.props.fontFamily === "string" ? widget.props.fontFamily : "Arial",
-                fontSize: `${(typeof widget.props.fontSize === "number" ? widget.props.fontSize : 14) * zoom}px`,
-                lineHeight: String(typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : 1.2),
+                fontSize: `${(typeof widget.props.fontSize === "number" ? widget.props.fontSize : DEFAULT_TEXT_FONT_SIZE) * zoom}px`,
+                lineHeight: String(typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : DEFAULT_TEXT_LINE_HEIGHT),
               }}
               maxLength={MAX_WIDGET_TEXT_LENGTH}
               value={editValue}

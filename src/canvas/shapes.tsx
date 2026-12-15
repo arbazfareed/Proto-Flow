@@ -32,6 +32,7 @@ import { renderCanvasIconSvg, useFullIconSet } from "./iconLibrary";
 import { PLAIN_BOX_TYPES } from "../project/plainBoxes";
 import { DARK_TEXT_COLOUR, LIGHT_TEXT_COLOUR, readableTextOnFill } from "./readableText";
 import { avatarInitials } from "../project/avatarInitials";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../project/textDefaults";
 
 /**
  * A widget's own "Text colour" (props.textColor), applied to every label its shape draws, so
@@ -123,7 +124,7 @@ function TextShape({ widget, fill, stroke, strokeWidth }: ShapeComponentProps) {
   if (widget.props.richText === true) {
     return <RichTextShape widget={widget} fill={fill} />;
   }
-  const fontSize = typeof widget.props.fontSize === "number" ? widget.props.fontSize : 24;
+  const fontSize = typeof widget.props.fontSize === "number" ? widget.props.fontSize : DEFAULT_TEXT_FONT_SIZE;
   const fontFamily =
     typeof widget.props.fontFamily === "string" ? widget.props.fontFamily : "Arial";
   const fontWeight =
@@ -147,7 +148,7 @@ function TextShape({ widget, fill, stroke, strokeWidth }: ShapeComponentProps) {
       align={typeof widget.props.align === "string" ? widget.props.align : "left"}
       verticalAlign={typeof widget.props.verticalAlign === "string" ? widget.props.verticalAlign : "top"}
       lineHeight={
-        typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : 1.2
+        typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : DEFAULT_TEXT_LINE_HEIGHT
       }
       wrap="word"
       fill={fill}
@@ -165,8 +166,8 @@ function RichTextShape({ widget, fill }: Pick<ShapeComponentProps, "widget" | "f
     ? normalizeRichTextRuns(widget.props.richTextRuns, source)
     : parseRichTextMarkdown(source);
   const fontFamily = typeof widget.props.fontFamily === "string" ? widget.props.fontFamily : "Arial";
-  const baseSize = typeof widget.props.fontSize === "number" ? widget.props.fontSize : 24;
-  const lineHeight = typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : 1.2;
+  const baseSize = typeof widget.props.fontSize === "number" ? widget.props.fontSize : DEFAULT_TEXT_FONT_SIZE;
+  const lineHeight = typeof widget.props.lineHeight === "number" ? widget.props.lineHeight : DEFAULT_TEXT_LINE_HEIGHT;
   const defaultColor = fill ?? "#e9e9ec";
   const measureContext = typeof document === "undefined"
     ? null

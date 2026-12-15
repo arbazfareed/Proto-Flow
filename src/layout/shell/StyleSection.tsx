@@ -3,6 +3,7 @@ import { getDefaultTextProperties, getStyleUpdates, getTextPropertyUpdates, getW
 import { measureTextBounds } from "../../canvas/textMeasurement";
 import { collectWidgetsDeep } from "../../project/dynamicPanels";
 import { Project, Widget, WidgetStyle } from "../../project/schema";
+import { DEFAULT_TEXT_FONT_SIZE, DEFAULT_TEXT_LINE_HEIGHT } from "../../project/textDefaults";
 import { useStore } from "../../store";
 import { IconPicker } from "../IconPicker";
 import { Pipette, RotateCcw } from "lucide-react";
@@ -144,9 +145,9 @@ export function StyleSection({ widgets }: { widgets: Widget[] }) {
           ? measureTextBounds(
               typeof props.text === "string" ? props.text : "",
               typeof props.fontFamily === "string" ? props.fontFamily : "Arial",
-              typeof props.fontSize === "number" ? props.fontSize : 24,
+              typeof props.fontSize === "number" ? props.fontSize : DEFAULT_TEXT_FONT_SIZE,
               typeof props.fontWeight === "string" ? props.fontWeight : "normal",
-              typeof props.lineHeight === "number" ? props.lineHeight : 1.2,
+              typeof props.lineHeight === "number" ? props.lineHeight : DEFAULT_TEXT_LINE_HEIGHT,
             )
           : null;
         widgetUpdates.set(id, {
@@ -539,7 +540,7 @@ export function StyleSection({ widgets }: { widgets: Widget[] }) {
           <label className="style-control"><span>Weight</span><select aria-label="Font weight" value={String(textValue("fontWeight", "normal"))} onChange={(event) => applyText({ fontWeight: event.currentTarget.value })}>{textMixed("fontWeight") && <option value="Mixed" disabled>Mixed</option>}{!textMixed("fontWeight") && !["normal", "bold"].includes(String(textValue("fontWeight", "normal"))) && <option>{String(textValue("fontWeight", "normal"))}</option>}<option value="normal">Regular</option><option value="bold">Bold</option></select></label>
           <label className="style-control"><span>Style</span><select aria-label="Font style" value={String(textValue("fontStyle", "normal"))} onChange={(event) => applyText({ fontStyle: event.currentTarget.value })}>{textMixed("fontStyle") && <option value="Mixed" disabled>Mixed</option>}<option value="normal">Normal</option><option value="italic">Italic</option></select></label>
           <label className="style-control"><span>Underline {textMixed("underline") ? "(Mixed)" : ""}</span><input type="checkbox" aria-label="Underline text" checked={textValue("underline", false) === true} onChange={(event) => applyText({ underline: event.currentTarget.checked })} /></label>
-          <label className="style-control"><span>Line height</span><input type="number" min="0.5" max="5" step="0.1" aria-label="Text line height" value={textMixed("lineHeight") ? "" : String(textValue("lineHeight", 1.2))} placeholder={textMixed("lineHeight") ? "Mixed" : undefined} onChange={(event) => applyText({ lineHeight: Math.min(5, Math.max(0.5, Number(event.currentTarget.value))) })} onBlur={finishEditSession} /></label>
+          <label className="style-control"><span>Line height</span><input type="number" min="0.5" max="5" step="0.1" aria-label="Text line height" value={textMixed("lineHeight") ? "" : String(textValue("lineHeight", DEFAULT_TEXT_LINE_HEIGHT))} placeholder={textMixed("lineHeight") ? "Mixed" : undefined} onChange={(event) => applyText({ lineHeight: Math.min(5, Math.max(0.5, Number(event.currentTarget.value))) })} onBlur={finishEditSession} /></label>
           <label className="style-control"><span>Letter spacing</span><input type="number" min="-20" max="100" step="0.5" aria-label="Letter spacing" value={textMixed("letterSpacing") ? "" : String(textValue("letterSpacing", 0))} placeholder={textMixed("letterSpacing") ? "Mixed" : undefined} onChange={(event) => applyText({ letterSpacing: Math.min(100, Math.max(-20, Number(event.currentTarget.value))) })} onBlur={finishEditSession} /></label>
           <label className="style-control"><span>Align</span><select aria-label="Text alignment" value={String(textValue("align", "left"))} onChange={(event) => applyText({ align: event.currentTarget.value })}>{textMixed("align") && <option value="Mixed" disabled>Mixed</option>}<option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justify</option></select></label>
           <label className="style-control"><span>Vertical align</span><select aria-label="Vertical text alignment" value={String(textValue("verticalAlign", "top"))} onChange={(event) => applyText({ verticalAlign: event.currentTarget.value })}>{textMixed("verticalAlign") && <option value="Mixed" disabled>Mixed</option>}<option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
