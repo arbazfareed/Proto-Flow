@@ -120,5 +120,12 @@ describe("Windows desktop first launch", () => {
     await help.$('//button[normalize-space(.)="Start interactive tutorial"]').click();
     await completeTutorial();
     await expect($(".document-name")).toHaveText("Untitled project");
+
+    await $('[aria-label="Collaborate"]').click();
+    const collaboration = await $('[aria-labelledby="collaboration-title"]');
+    await collaboration.waitForDisplayed();
+    await expect(collaboration.$("h2")).toHaveText("Start a session");
+    await expect(collaboration.$('[role="alert"]'))
+      .toHaveText("Sync your wallet to create or join a session.");
   });
 });
