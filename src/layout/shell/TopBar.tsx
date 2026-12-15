@@ -148,7 +148,7 @@ export function TopBar({
     >
       <div className="brand-lockup" data-tauri-drag-region>
         <div className="brand-mark" aria-hidden="true"><span>PF</span></div>
-        <span className="brand-name">proto<span>flow</span></span>
+        <span className="brand-name">Proto<span>Flow</span></span>
         <div className="topbar-divider" />
         <div className="document-heading">
           {isRenamingProject ? (

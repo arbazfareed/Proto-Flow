@@ -97,6 +97,7 @@ html[data-theme="light"] .save-state,
 html[data-theme="light"] .sidebar,
 html[data-theme="light"] .canvas-toolbar,
 html[data-theme="light"] .breadcrumb-muted { color: var(--text-secondary); }
+html[data-theme="light"] .brand-name span { color: #684dc6; }
 html[data-theme="light"] .sidebar,
 html[data-theme="light"] .right-dock,
 html[data-theme="light"] .left-sidebar,
