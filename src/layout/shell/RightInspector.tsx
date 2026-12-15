@@ -99,7 +99,7 @@ export function RightInspector({ onToggle, onUpdates, onRename, tutorialProjectI
   if (!rightPanelOpen) return null;
 
   return (
-    <aside ref={dockRef} className="sidebar inspector right-dock" data-onboarding-target="inspector">
+    <aside id="right-inspector" ref={dockRef} className="sidebar inspector right-dock" data-onboarding-target="inspector">
       <div className="right-dock-header">
         <span className="right-dock-title">LAYERS &amp; INSPECTOR</span>
         <button className="icon-button small-icon" aria-label="Close right sidebar" onClick={onToggle}><PanelRightClose size={15} /></button>

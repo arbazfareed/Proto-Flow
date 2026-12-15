@@ -16,14 +16,13 @@ test("opens the widget annotations manager and shows an actionable empty state",
 });
 
 test("selected widget notes remain editable when the workspace narrows", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await startWorkspace(page, "Blank project");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startWorkspace(page, "Responsive web");
+  await expect(page.getByRole("button", { name: "Show inspector panel" })).toBeVisible();
 
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add Rectangle", exact: true }).first().click();
-  const canvas = await page.locator(".canvas-stage-surface").boundingBox();
-  if (!canvas) throw new Error("No canvas.");
-  await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2 - 100);
+  await page.getByRole("button", { name: "Show inspector panel" }).click();
+  await expect(page.getByRole("region", { name: "Inspector" })).toBeVisible();
+  await page.getByRole("button", { name: "Screen child Let's talk" }).click();
   await expect(page.getByText("1 selected")).toBeVisible();
 
   await page.getByRole("tab", { name: "Notes" }).click();
@@ -31,7 +30,13 @@ test("selected widget notes remain editable when the workspace narrows", async (
   await expect(description).toBeVisible();
   await description.fill("Notes stay available while the layout narrows.");
 
-  await page.setViewportSize({ width: 700, height: 900 });
-  await expect(description).toBeVisible();
+  const drawer = await page.locator(".right-dock").boundingBox();
+  expect(drawer).not.toBeNull();
+  expect(drawer!.x + drawer!.width).toBeLessThanOrEqual(390);
+  await expect(description).toHaveValue("Notes stay available while the layout narrows.");
+
+  await page.getByRole("button", { name: "Close right sidebar" }).click();
+  await expect(page.getByRole("region", { name: "Inspector" })).not.toBeVisible();
+  await page.getByRole("button", { name: "Show inspector panel" }).click();
   await expect(description).toHaveValue("Notes stay available while the layout narrows.");
 });

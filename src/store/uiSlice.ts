@@ -4,7 +4,7 @@ import type { StoreState, UISlice } from "./types";
 export const createUISlice: StateCreator<StoreState, [], [], UISlice> = (set) => ({
   paletteOpen: false,
   leftPanelOpen: true,
-  rightPanelOpen: true,
+  rightPanelOpen: typeof window === "undefined" || window.innerWidth > 600,
   showDeviceFrame: true,
   showSafeArea: true,
   statusBarTheme: "dark",

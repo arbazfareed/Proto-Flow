@@ -1369,7 +1369,7 @@
   .topbar-actions { margin-left:auto; }
 }
 @media (max-width:600px) {
-  .inspector { display:none; }
+  .inspector { position:fixed; z-index:30; top:44px; right:0; bottom:25px; width:min(340px,calc(100vw - 40px)); box-shadow:-16px 0 38px #0008; }
   .topbar { gap:6px; padding:0 8px; }
   .brand-lockup { flex:0 1 auto; gap:6px; }
   .brand-mark { width:27px; height:27px; flex-basis:27px; border-radius:8px; }
